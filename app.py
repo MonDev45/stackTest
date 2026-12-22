@@ -63,11 +63,11 @@ def page(title, template, **data):
 def login():
     msg = ""
     if request.method == "POST":
-        email = request.form["email"].strip().upper()
+        email = request.form["email"].strip().lower()  # Changed to lower()
         user = USERS.get(email)
         # if session.get("fails", 0) >= 3 and time.time() < session.get("locked_until", 0):
         #     msg = "Too many attempts. Try again after 15 minutes."
-        elif user and check_password_hash(user["password"], request.form["password"]):
+        if user and check_password_hash(user["password"], request.form["password"]):
             session.clear()
             session["user"] = email
             session["name"] = user["name"]
