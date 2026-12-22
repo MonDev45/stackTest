@@ -224,7 +224,7 @@ def checkout():
     if "user" not in session:
         return redirect(url_for("login"))
 
-    cart = session.get("cart_neeone", {})
+    cart = session.get("cart", {})
 
     if not cart:
         return redirect(url_for("view_cart"))
