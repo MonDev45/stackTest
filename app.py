@@ -16,10 +16,10 @@ USERS = {
 }
 
 PRODUCTS = {
-    "1": {"name": "Wireless Headphones", "price": 1499, "icon": "🎧"},
-    "2": {"name": "Mechanical Keyboard", "price": 999, "icon": "⌨️"},
-    "3": {"name": "Wireless Mouse", "price": 599, "icon": "🖱️"},
-    "4": {"name": "Smart Watch", "price": 2499, "icon": "⌚"},
+    "1": {"name": "Wireless Headphones", "price": 1499, "old_price": 1999, "discount": 25, "highlight": "Bestseller", "icon": "🎧"},
+    "2": {"name": "Mechanical Keyboard", "price": 999, "old_price": 1299, "discount": 23, "highlight": "Popular", "icon": "⌨️"},
+    "3": {"name": "Wireless Mouse", "price": 599, "old_price": 799, "discount": 25, "highlight": "New", "icon": "🖱️"},
+    "4": {"name": "Smart Watch", "price": 2499, "old_price": 2999, "discount": 17, "highlight": "Trending", "icon": "⌚"},
     "5": {"name": "Bluetooth Speaker", "price": 1299, "icon": "🔊"},
     "6": {"name": "USB-C Charger", "price": 799, "icon": "🔌"}
 }

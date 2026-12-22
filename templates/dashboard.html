@@ -1,39 +1,63 @@
 {% extends "base.html" %}
 {% block content %}
 <section class="hero">
-    <h1>Welcome, {{ name }}!</h1>
-    <p>Discover the latest electronics and accessories.</p>
-    <p>Free delivery on all products.</p>
+    <div class="hero-copy">
+        <span class="arrival-badge">✦ New Arrivals</span>
+        <h1>Welcome, {{ name }}! <span aria-hidden="true">👋</span></h1>
+        <p>Discover the latest electronics and accessories.<br>Free delivery on all products.</p>
+        <div class="hero-actions">
+            <a class="hero-button hero-button-primary" href="#featured-products">Shop Now <span aria-hidden="true">→</span></a>
+            <a class="hero-button hero-button-secondary" href="#product-1">◇ Explore Deals</a>
+        </div>
+        <div class="hero-benefits" aria-label="Store benefits">
+            <span><strong>♧</strong><span><b>Free Delivery</b><small>On all orders</small></span></span>
+            <span><strong>♢</strong><span><b>Secure Payment</b><small>100% safe &amp; secure</small></span></span>
+            <span><strong>⟳</strong><span><b>Easy Returns</b><small>7-day return policy</small></span></span>
+        </div>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+        <span class="hero-device hero-laptop">💻</span>
+        <span class="hero-device hero-headphones">🎧</span>
+        <span class="hero-device hero-watch">⌚</span>
+        <span class="hero-device hero-mouse">🖱️</span>
+    </div>
 </section>
 
 {% if message %}
     <div class="success">{{ message }}</div>
 {% endif %}
 
-<h2>Featured Products</h2>
+<div class="section-heading" id="featured-products">
+    <h2>Featured Products</h2>
+    <a href="#featured-products">View All <span aria-hidden="true">→</span></a>
+</div>
 
 <div class="product-grid">
     {% for id, product in products.items() %}
     <div class="product-card" id="product-{{ id }}">
-
         <div class="product-image">
+            {% if product.highlight %}
+                <span class="product-highlight highlight-{{ product.highlight|lower }}">{{ product.highlight }}</span>
+            {% endif %}
             {{ product.icon }}
         </div>
 
         <h3>{{ product.name }}</h3>
-
         <p class="stock">● In stock</p>
 
-        <p class="price">₹{{ "{:,}".format(product.price) }}</p>
+        <div class="product-pricing">
+            <span class="price">₹{{ "{:,}".format(product.price) }}</span>
+            {% if product.old_price %}
+                <span class="old-price">₹{{ "{:,}".format(product.old_price) }}</span>
+                <span class="discount">{{ product.discount }}% OFF</span>
+            {% endif %}
+        </div>
 
         <form method="post"
               action="{{ url_for('add_to_cart', product_id=id) }}">
-
             <input type="hidden" name="source" value="dashboard">
-
-            <button type="submit">Add to Cart</button>
+            <button type="submit">🛒 &nbsp; Add to Cart</button>
         </form>
-
     </div>
     {% endfor %}
 </div>
