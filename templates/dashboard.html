@@ -14,7 +14,7 @@
 
 <div class="product-grid">
     {% for id, product in products.items() %}
-    <div class="product-card">
+    <div class="product-card" id="product-{{ id }}">
 
         <div class="product-image">
             {{ product.icon }}

@@ -136,7 +136,7 @@ def add_to_cart(product_id):
         PRODUCTS[product_id]["name"] + " added to cart."
     )
 
-    return redirect(url_for("dashboard"))
+    return redirect(url_for("dashboard", _anchor=f"product-{product_id}"))
 
 @app.route("/cart/decrease/<product_id>", methods=["POST"])
 def decrease_quantity(product_id):
