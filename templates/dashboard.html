@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+    <h1>Welcome, {{ name }}!</h1>
+    <p>Discover the latest electronics and accessories.</p>
+    <p>Free delivery on all products.</p>
+</section>
+
+{% if message %}
+    <div class="success">{{ message }}</div>
+{% endif %}
+
+<h2>Featured Products</h2>
+
+<div class="product-grid">
+    {% for id, product in products.items() %}
+    <div class="product-card">
+
+        <div class="product-image">
+            {{ product.icon }}
+        </div>
+
+        <h3>{{ product.name }}</h3>
+
+        <p class="stock">● In stock</p>
+
+        <p class="price">₹{{ "{:,}".format(product.price) }}</p>
+
+        <form method="post"
+              action="{{ url_for('add_to_cart', product_id=id) }}">
+
+            <input type="hidden" name="source" value="dashboard">
+
+            <button type="submit">Add to Cart</button>
+        </form>
+
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

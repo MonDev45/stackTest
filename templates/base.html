@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} | TechStore</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<nav class="navbar">
+    <a class="brand" href="/dashboard">TechStore</a>
+    {% if session.get("user") %}
+    <div class="nav-links">
+        <a href="/dashboard">Products</a>
+        <a href="/cart">
+            🛒 Cart
+            <span class="cart-badge">
+                {{ session.get("cart", {}).values() | sum }}
+            </span>
+        </a>
+        <a href="/logout">Log out</a>
+    </div>
+    {% endif %}
+</nav>
+
+<main>
+    {% block content %}{% endblock %}
+</main>
+
+</body>
+</html>

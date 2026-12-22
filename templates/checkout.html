@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="empty-cart">
+
+    <div class="empty-icon">✅</div>
+
+    <h1>Order Placed Successfully!</h1>
+
+    <p>Your demo order has been received.</p>
+
+    <h2>Order Amount: ₹{{ "{:,}".format(total) }}</h2>
+
+    <p class="muted">This is a demonstration order. No payment was collected.</p>
+
+    <a href="/dashboard">Continue Shopping</a>
+
+</div>
+{% endblock %}

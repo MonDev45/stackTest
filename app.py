@@ -1,8 +1,11 @@
 import time
+
 from werkzeug.security import generate_password_hash, check_password_hash
-from flask import Flask, request, redirect, session, url_for, render_template_string
+
+from flask import Flask, request, redirect, session, url_for, render_template
 
 app = Flask(__name__)
+
 app.secret_key = "practice-only-key"
 
 USERS = {
@@ -21,24 +24,236 @@ PRODUCTS = {
     "6": {"name": "USB-C Charger", "price": 799, "icon": "🔌"}
 }
 
-BASE = """<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>{{ title }} | TechStore</title>\n<style>\n    * {\n        box-sizing: border-box;\n    }\n\n    body {\n        font-family: Arial, sans-serif;\n        background: #f1f5f9;\n        color: #172033;\n        margin: 0;\n        min-height: 100vh;\n    }\n\n    a {\n        color: #2563eb;\n        text-decoration: none;\n    }\n\n    .navbar {\n        background: #111827;\n        color: white;\n        padding: 18px 6%;\n        display: flex;\n        align-items: center;\n        justify-content: space-between;\n    }\n\n    .navbar a {\n        color: white;\n    }\n\n    .brand {\n        font-size: 24px;\n        font-weight: bold;\n    }\n\n    .nav-links {\n        display: flex;\n        align-items: center;\n        gap: 20px;\n    }\n\n    main {\n        width: min(1150px, 94%);\n        margin: 35px auto;\n    }\n\n    .auth-card {\n        background: white;\n        padding: 32px;\n        max-width: 400px;\n        margin: 70px auto;\n        border-radius: 14px;\n        box-shadow: 0 5px 25px #0000000d;\n    }\n\n    label {\n        display: block;\n        margin-top: 15px;\n        font-size: 14px;\n        font-weight: 500;\n    }\n\n    input {\n        width: 100%;\n        padding: 12px;\n        margin-top: 6px;\n        border: 1px solid #cbd5e1;\n        border-radius: 7px;\n    }\n\n    button {\n        padding: 12px 18px;\n        border: none;\n        background: #2563eb;\n        color: white;\n        border-radius: 7px;\n        cursor: pointer;\n        font-weight: 600;\n    }\n\n    button:hover {\n        background: #1d4ed8;\n    }\n\n    .auth-card button {\n        width: 100%;\n        margin-top: 22px;\n    }\n\n    .msg {\n        color: #dc2626;\n        font-size: 14px;\n    }\n\n    .hero {\n        background: linear-gradient(120deg, #172554, #2563eb);\n        color: white;\n        padding: 40px;\n        border-radius: 16px;\n        margin-bottom: 30px;\n    }\n\n    .hero h1 {\n        margin-top: 0;\n        font-size: 32px;\n    }\n\n    .product-grid {\n        display: grid;\n        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));\n        gap: 24px;\n    }\n\n    .product-card {\n        background: white;\n        border-radius: 14px;\n        padding: 20px;\n        border: 1px solid #e2e8f0;\n    }\n\n    .product-image {\n        height: 170px;\n        background: #f1f5f9;\n        border-radius: 10px;\n        display: flex;\n        align-items: center;\n        justify-content: center;\n        font-size: 75px;\n    }\n\n    .product-card h3 {\n        margin-bottom: 8px;\n    }\n\n    .price {\n        font-size: 23px;\n        font-weight: bold;\n    }\n\n    .stock {\n        color: #15803d;\n        font-size: 13px;\n    }\n\n    .product-card button {\n        width: 100%;\n    }\n\n    .cart-badge {\n        background: #2563eb;\n        padding: 4px 9px;\n        border-radius: 20px;\n        font-size: 13px;\n    }\n\n    .cart-layout {\n        display: grid;\n        grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);\n        gap: 25px;\n        align-items: start;\n    }\n\n    .cart-items, .summary {\n        background: white;\n        padding: 24px;\n        border-radius: 12px;\n        border: 1px solid #e2e8f0;\n    }\n\n    .cart-item {\n        display: flex;\n        align-items: center;\n        gap: 18px;\n        padding: 20px 0;\n        border-bottom: 1px solid #e2e8f0;\n        flex-wrap: wrap;\n    }\n\n    .cart-icon {\n        font-size: 45px;\n        background: #f1f5f9;\n        padding: 15px;\n        border-radius: 8px;\n    }\n\n    .cart-details {\n        flex: 1;\n        min-width: 140px;\n    }\n\n    .cart-details h3 {\n        margin: 0 0 8px;\n    }\n\n    .muted {\n        color: #64748b;\n        font-size: 14px;\n    }\n\n    .quantity {\n        display: flex;\n        align-items: center;\n        gap: 12px;\n        margin-top: 12px;\n    }\n\n    .quantity button {\n        background: #e2e8f0;\n        color: #172033;\n        padding: 7px 12px;\n    }\n\n    .remove {\n        background: transparent;\n        color: #dc2626;\n        padding: 8px 0;\n        font-size: 13px;\n    }\n\n    .remove:hover {\n        background: transparent;\n        color: #991b1b;\n    }\n\n    .summary-row {\n        display: flex;\n        justify-content: space-between;\n        gap: 15px;\n        margin: 20px 0;\n    }\n\n    .total {\n        border-top: 1px solid #e2e8f0;\n        padding-top: 20px;\n        font-size: 22px;\n        font-weight: bold;\n    }\n\n    .checkout {\n        width: 100%;\n        background: #15803d;\n        margin-top: 15px;\n    }\n\n    .checkout:hover {\n        background: #166534;\n    }\n\n    .empty-cart {\n        background: white;\n        text-align: center;\n        padding: 70px 20px;\n        border-radius: 12px;\n    }\n\n    .empty-icon {\n        font-size: 75px;\n    }\n\n    .success {\n        background: #dcfce7;\n        color: #166534;\n        padding: 15px;\n        border-radius: 8px;\n        margin-bottom: 20px;\n    }\n\n    @media (max-width: 750px) {\n        .cart-layout {\n            grid-template-columns: 1fr;\n        }\n\n        .navbar {\n            padding: 15px;\n        }\n\n        .nav-links {\n            gap: 10px;\n            font-size: 13px;\n        }\n\n        .hero {\n            padding: 25px;\n        }\n    }\n</style>\n</head>\n\n<body>\n\n<nav class="navbar">\n    <a class="brand" href="/dashboard">TechStore</a>\n    {% if session.get("user") %}\n    <div class="nav-links">\n        <a href="/dashboard">Products</a>\n        <a href="/cart">\n            🛒 Cart\n            <span class="cart-badge">\n                {{ session.get("cart", {}).values() | sum }}\n            </span>\n        </a>\n        <a href="/logout">Log out</a>\n    </div>\n    {% endif %}\n</nav>\n\n<main>\n    {{ body | safe }}\n</main>\n\n</body>\n</html>\n"""
-
-LOGIN = """
-<div class="auth-card">\n    <h2>Welcome back</h2>\n    <p class="muted">Log in to your TechStore account.</p>\n\n    {% if msg %}\n        <p class="msg">{{ msg }}</p>\n    {% endif %}\n\n    <form method="post">\n        <label>Email</label>\n        <input name="email" type="email"\n               placeholder="Enter your email" required>\n\n        <label>Password</label>\n        <input name="password" type="password"\n               placeholder="Enter your password" required>\n\n        <button type="submit">Log in</button>\n    </form>\n\n    <p>New customer? <a href="/signup">Create account</a></p>\n</div>\n"""
-
-SIGNUP = """
-<div class="auth-card">\n    <h2>Create account</h2>\n\n    {% if msg %}\n        <p class="msg">{{ msg }}</p>\n    {% endif %}\n\n    <form method="post">\n        <label>Full name</label>\n        <input name="name" required>\n\n        <label>Email</label>\n        <input name="email" type="email" required>\n\n        <label>Password (minimum 8 characters)</label>\n        <input name="password" type="password" required>\n\n        <label>Confirm password</label>\n        <input name="confirm" type="password" required>\n\n        <button type="submit">Sign up</button>\n    </form>\n\n    <p><a href="/">Back to login</a></p>\n</div>\n"""
-
-DASHBOARD = """
-<section class="hero">\n    <h1>Welcome, {{ name }}!</h1>\n    <p>Discover the latest electronics and accessories.</p>\n    <p>Free delivery on all products.</p>\n</section>\n\n{% if message %}\n    <div class="success">{{ message }}</div>\n{% endif %}\n\n<h2>Featured Products</h2>\n\n<div class="product-grid">\n    {% for id, product in products.items() %}\n    <div class="product-card">\n\n        <div class="product-image">\n            {{ product.icon }}\n        </div>\n\n        <h3>{{ product.name }}</h3>\n\n        <p class="stock">● In stock</p>\n\n        <p class="price">₹{{ "{:,}".format(product.price) }}</p>\n\n        <form method="post"\n              action="{{ url_for('add_to_cart', product_id=id) }}">\n\n            <input type="hidden" name="source" value="dashboard">\n\n            <button type="submit">Add to Cart</button>\n        </form>\n\n    </div>\n    {% endfor %}\n</div>\n"""
-
-CART = """
-<h1>Shopping Cart</h1>\n\n<p class="muted">{{ cart_count }} item(s) in your cart</p>\n\n{% if items %}\n\n<div class="cart-layout">\n\n    <div class="cart-items">\n\n        {% for item in items %}\n\n        <div class="cart-item">\n\n            <div class="cart-icon">\n                {{ item.icon }}\n            </div>\n\n            <div class="cart-details">\n\n                <h3>{{ item.name }}</h3>\n\n                <span class="muted">\n                    ₹{{ "{:,}".format(item.price) }} per item\n                </span>\n\n                <div class="quantity">\n\n                    <form method="post"\n                          action="{{ url_for('decrease_quantity', product_id=item.id) }}">\n                        <button type="submit">−</button>\n                    </form>\n\n                    <strong>{{ item.quantity }}</strong>\n\n                    <form method="post"\n                          action="{{ url_for('add_to_cart', product_id=item.id) }}">\n                        <input type="hidden" name="source" value="cart">\n                        <button type="submit">+</button>\n                    </form>\n\n                </div>\n\n                <form method="post"\n                      action="{{ url_for('remove_from_cart', product_id=item.id) }}">\n                    <button class="remove" type="submit">\n                        Remove\n                    </button>\n                </form>\n\n            </div>\n\n            <strong>₹{{ "{:,}".format(item.subtotal) }}</strong>\n\n        </div>\n\n        {% endfor %}\n\n        <p style="margin-top:25px;">\n            <a href="/dashboard">← Continue Shopping</a>\n        </p>\n\n    </div>\n\n    <div class="summary">\n\n        <h2>Order Summary</h2>\n\n        <div class="summary-row">\n            <span>Total items</span>\n            <strong>{{ cart_count }}</strong>\n        </div>\n\n        <div class="summary-row">\n            <span>Subtotal</span>\n            <strong>₹{{ "{:,}".format(total) }}</strong>\n        </div>\n\n        <div class="summary-row">\n            <span>Delivery</span>\n            <strong style="color:green;">FREE</strong>\n        </div>\n\n        <div class="summary-row total">\n            <span>Total</span>\n            <span id="cart-total">\n                ₹{{ "{:,}".format(total) }}\n            </span>\n        </div>\n\n        <form method="post" action="/checkout">\n            <button class="checkout" type="submit">\n                Proceed to Checkout\n            </button>\n        </form>\n\n    </div>\n\n</div>\n\n{% else %}\n\n<div class="empty-cart">\n    <div class="empty-icon">🛒</div>\n    <h2>Your cart is empty</h2>\n    <p class="muted">Add some products to get started.</p>\n    <a href="/dashboard">Browse Products</a>\n</div>\n\n{% endif %}\n"""
-
-CHECKOUT = """
-<div class="empty-cart">\n\n    <div class="empty-icon">✅</div>\n\n    <h1>Order Placed Successfully!</h1>\n\n    <p>Your demo order has been received.</p>\n\n    <h2>Order Amount: ₹{{ "{:,}".format(total) }}</h2>\n\n    <p class="muted">This is a demonstration order. No payment was collected.</p>\n\n    <a href="/dashboard">Continue Shopping</a>\n\n</div>\n"""
+def page(title, template, **data):
+    return render_template(template, title=title, **data)
 
 
-exec(r"""def page(title, template, **data):\n    body = render_template_string(template, **data)\n    return render_template_string(\n        BASE,\n        title=title,\n        body=body\n    )\n\n@app.route("/", methods=["GET", "POST"])\ndef login():\n\n    if "user" in session:\n        return redirect(url_for("dashboard"))\n\n    msg = ""\n\n    if request.method == "POST":\n\n        email = request.form.get("email", "").strip().lower()\n        password = request.form.get("password", "")\n\n        user = USERS.get(email)\n\n        if user and check_password_hash(user[\"password\"], password):\n\n            session.clear()\n            session[\"user\"] = email\n            session[\"name\"] = user[\"name\"]\n            session[\"cart\"] = {}\n\n            return redirect(url_for("dashboard"))\n\n        else: \n\n            session[\"fails\"] = session.get(\"fails\", 0) + 1\n            session[\"locked_until\"] = time.time() + 900\n\n            msg = "Wrong email or password."\n\n    return page("Login", LOGIN, msg=msg)\n\n@app.route("/signup", methods=["GET", "POST"])\ndef signup():\n\n    msg = ""\n\n    if request.method == "POST":\n\n        name = request.form.get("name", "").strip()\n        email = request.form.get("email", "").strip().lower()\n        password = request.form.get("password", "")\n        confirm = request.form.get("confirm", "")\n\n        if not name or not email:\n            msg = "Name and email are required."\n\n        elif len(password) < 8:\n            msg = "Password must be at least 8 characters."\n\n        elif password != confirm:\n            msg = "Passwords do not match."\n\n        elif email in USERS:\n            msg = "This email is already registered."\n\n        else:\n\n            USERS[email] = {\n                \"name\": name,\n                \"password\": generate_password_hash(password)\n            }\n\n            return redirect(url_for("login"))\n\n    return page("Sign up", SIGNUP, msg=msg)\n\n@app.route("/dashboard")\ndef dashboard():\n\n    if "user" not in session:\n        return redirect(url_for("login"))\n\n    message = session.pop("message", "")\n\n    return page(\n        "Dashboard",\n        DASHBOARD,\n        name=session.get("name", "User"),\n        products=PRODUCTS,\n        message=message\n    )\n\n@app.route("/cart/add/<product_id>", methods=["POST"])\ndef add_to_cart(product_id):\n\n    if "user" not in session:\n        return redirect(url_for("login"))\n\n    if product_id not in PRODUCTS:\n        return "Product not found", 404\n\n    cart = session.get("cart", {})\n\n    cart[product_id] = cart.get(product_id, 0) + 1\n\n    session["cart"] = cart\n\n    source = request.form.get("source", "dashboard")\n\n    if source == "cart":\n        return redirect(url_for("view_cart"))\n\n    session["message"] = (\n        PRODUCTS[product_id]["name"] + " added to cart."\n    )\n\n    return redirect(url_for("dashboard"))\n\n@app.route("/cart/decrease/<product_id>", methods=["POST"])\ndef decrease_quantity(product_id):\n\n    if "user" not in session:\n        return redirect(url_for("login"))\n\n    cart = session.get("cart", {})\n\n    if product_id in cart:\n\n        cart[product_id] -= 1\n\n        if cart[product_id] <= 0:\n            del cart[product_id]\n\n    session["cart"] = cart\n\n    return redirect(url_for("view_cart"))\n\n@app.route("/cart/remove/<product_id>", methods=["POST"])\ndef remove_from_cart(product_id):\n\n    if "user" not in session:\n        return redirect(url_for("login"))\n\n    cart = session.get("cart", {})\n\n    cart.pop(product_id, None)\n\n    session["cart"] = cart\n\n    return redirect(url_for("view_cart"))\n\n""".replace(r"\n", "\n").replace(r'\"', '"'))
+@app.route("/", methods=["GET", "POST"])
+def login():
 
-exec(r"""def calculate_cart(cart):\n\n    items = []\n    total = 0\n\n    for product_id, quantity in cart.items():\n\n        product = PRODUCTS.get(product_id)\n\n        if not product:\n            continue\n\n        subtotal = product["price"] * quantity\n\n        items.append({\n            "id": product_id,\n            "name": product["name"],\n            "icon": product["icon"],\n            "price": product["price"],\n            "quantity": quantity,\n            "subtotal": subtotal\n        })\n\n        total += subtotal\n\n    return items, total\n\n@app.route("/cart")\ndef view_cart():\n\n    if "user" not in session:\n        return redirect(url_for("login"))\n\n    cart = session.get("cart", {})\n\n    items, total = calculate_cart(cart)\n\n    return page(\n        "Shopping Cart",\n        CART,\n        items=items,\n        total=total,\n        cart_count=sum(cart.values())\n    )\n\n@app.route("/checkout", methods=["POST"])\ndef checkout():\n\n    if "user" not in session:\n        return redirect(url_for("login"))\n\n    cart = session.get("cart", {})\n\n    if not cart:\n        return redirect(url_for("view_cart"))\n\n    total = sum(\n        PRODUCTS[product_id]["price"] * quantity\n        for product_id, quantity in cart.items()\n        if product_id in PRODUCTS\n    )\n\n    session["cart"] = {}\n\n    return page(\n        "Order Confirmation",\n        CHECKOUT,\n        total=total\n    )\n\n@app.route("/logout")\ndef logout():\n\n    session.clear()\n\n    return redirect(url_for("login"))\n\nif __name__ == "__main__":\n\n    app.run(\n        host="127.0.0.1",\n        port=5000,\n        debug=False\n    )\n""".replace(r"\n", "\n").replace(r'\"', '"'))
+    if "user" in session:
+        return redirect(url_for("dashboard"))
+
+    msg = ""
+
+    if request.method == "POST":
+
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+
+        user = USERS.get(email)
+
+        if user and check_password_hash(user["password"], password):
+
+            session.clear()
+            session["user"] = email
+            session["name"] = user["name"]
+            session["cart"] = {}
+
+            return redirect(url_for("dashboard"))
+
+        else:
+
+            session["fails"] = session.get("fails", 0) + 1
+            session["locked_until"] = time.time() + 900
+
+            msg = "Wrong email or password."
+
+    return page("Login", 'login.html', msg=msg)
+
+@app.route("/signup", methods=["GET", "POST"])
+def signup():
+
+    msg = ""
+
+    if request.method == "POST":
+
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        confirm = request.form.get("confirm", "")
+
+        if not name or not email:
+            msg = "Name and email are required."
+
+        elif len(password) < 8:
+            msg = "Password must be at least 8 characters."
+
+        elif password != confirm:
+            msg = "Passwords do not match."
+
+        elif email in USERS:
+            msg = "This email is already registered."
+
+        else:
+
+            USERS[email] = {
+                "name": name,
+                "password": generate_password_hash(password)
+            }
+
+            return redirect(url_for("login"))
+
+    return page("Sign up", 'signup.html', msg=msg)
+
+@app.route("/dashboard")
+def dashboard():
+
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    message = session.pop("message", "")
+
+    return page(
+        "Dashboard",
+        'dashboard.html',
+        name=session.get("name", "User"),
+        products=PRODUCTS,
+        message=message
+    )
+
+@app.route("/cart/add/<product_id>", methods=["POST"])
+def add_to_cart(product_id):
+
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    if product_id not in PRODUCTS:
+        return "Product not found", 404
+
+    cart = session.get("cart", {})
+
+    cart[product_id] = cart.get(product_id, 0) + 1
+
+    session["cart"] = cart
+
+    source = request.form.get("source", "dashboard")
+
+    if source == "cart":
+        return redirect(url_for("view_cart"))
+
+    session["message"] = (
+        PRODUCTS[product_id]["name"] + " added to cart."
+    )
+
+    return redirect(url_for("dashboard"))
+
+@app.route("/cart/decrease/<product_id>", methods=["POST"])
+def decrease_quantity(product_id):
+
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    cart = session.get("cart", {})
+
+    if product_id in cart:
+
+        cart[product_id] -= 1
+
+        if cart[product_id] <= 0:
+            del cart[product_id]
+
+    session["cart"] = cart
+
+    return redirect(url_for("view_cart"))
+
+@app.route("/cart/remove/<product_id>", methods=["POST"])
+def remove_from_cart(product_id):
+
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    cart = session.get("cart", {})
+
+    cart.pop(product_id, None)
+
+    session["cart"] = cart
+
+    return redirect(url_for("view_cart"))
+
+
+
+def calculate_cart(cart):
+
+    items = []
+    total = 0
+
+    for product_id, quantity in cart.items():
+
+        product = PRODUCTS.get(product_id)
+
+        if not product:
+            continue
+
+        subtotal = product["price"] * quantity
+
+        items.append({
+            "id": product_id,
+            "name": product["name"],
+            "icon": product["icon"],
+            "price": product["price"],
+            "quantity": quantity,
+            "subtotal": subtotal
+        })
+
+        total += subtotal
+
+    return items, total
+
+@app.route("/cart")
+def view_cart():
+
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    cart = session.get("cart", {})
+
+    items, total = calculate_cart(cart)
+
+    return page(
+        "Shopping Cart",
+        'cart.html',
+        items=items,
+        total=total,
+        cart_count=sum(cart.values())
+    )
+
+@app.route("/checkout", methods=["POST"])
+def checkout():
+
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    cart = session.get("cart", {})
+
+    if not cart:
+        return redirect(url_for("view_cart"))
+
+    total = sum(
+        PRODUCTS[product_id]["price"] * quantity
+        for product_id, quantity in cart.items()
+        if product_id in PRODUCTS
+    )
+
+    session["cart"] = {}
+
+    return page(
+        "Order Confirmation",
+        'checkout.html',
+        total=total
+    )
+
+@app.route("/logout")
+def logout():
+
+    session.clear()
+
+    return redirect(url_for("login"))
+
+if __name__ == "__main__":
+
+    app.run(
+        host="127.0.0.1",
+        port=5000,
+        debug=False
+    )
