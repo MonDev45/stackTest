@@ -274,6 +274,36 @@
             padding: 15px;
         }
 
+        .mobile-bottom-nav {
+            position: fixed;
+            right: 0;
+            bottom: 0;
+            left: 0;
+            z-index: 1000;
+            padding: 10px 15px calc(10px + env(safe-area-inset-bottom));
+        }
+
+        .mobile-bottom-nav .brand {
+            display: none;
+        }
+
+        .mobile-bottom-nav .nav-links {
+            width: 100%;
+            justify-content: space-around;
+            gap: 8px;
+            font-size: 13px;
+        }
+
+        .mobile-bottom-nav .nav-links a {
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+        }
+
+        .mobile-bottom-nav-content {
+            padding-bottom: calc(74px + env(safe-area-inset-bottom));
+        }
+
         .nav-links {
             gap: 10px;
             font-size: 13px;

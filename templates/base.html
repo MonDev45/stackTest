@@ -9,7 +9,7 @@
 
 <body>
 
-<nav class="navbar">
+<nav class="navbar{% if session.get('user') %} mobile-bottom-nav{% endif %}">
     <a class="brand" href="/dashboard">TechStore</a>
     {% if session.get("user") %}
     <div class="nav-links">
@@ -25,7 +25,7 @@
     {% endif %}
 </nav>
 
-<main>
+<main{% if session.get('user') %} class="mobile-bottom-nav-content"{% endif %}>
     {% block content %}{% endblock %}
 </main>
 
