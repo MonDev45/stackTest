@@ -36,7 +36,7 @@ LOGIN = """<h2>Log in</h2>
   <label>Password <input name="password" type="password"></label>
   <button>Log in</button>
 </form>
-<p><a href="/signup">Create account</a></p>"""
+<p><a href="/signup">Create account</a></p>"
 
 SIGNUP = """<h2>Create account</h2>
 <p class="msg">{{ msg }}</p>
@@ -47,7 +47,7 @@ SIGNUP = """<h2>Create account</h2>
   <label>Confirm password <input name="confirm" type="password" required></label>
   <button>Sign up</button>
 </form>
-<p><a href="/">Back to login</a></p>"""
+<p><a href="/">Back to login</a></p>"
 
 DASHBOARD = """<h2>Dashboard</h2>
 <p>Welcome, {{ name }}</p>
@@ -63,8 +63,8 @@ def page(title, template, **data):
 def login():
     msg = ""
     if request.method == "POST":
-        email = request.form["email"].strip().lower()  # Changed to lower()
-        user = USERS.get(email)
+        email = request.form["email"].strip()  # Changed to original state
+        user = USERS.get(email.lower())  # Convert email to lowercase only for lookup
         # if session.get("fails", 0) >= 3 and time.time() < session.get("locked_until", 0):
         #     msg = "Too many attempts. Try again after 15 minutes."
         if user and check_password_hash(user["password"], request.form["password"]):
