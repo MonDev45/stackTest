@@ -9,19 +9,28 @@
 
 <body>
 
-<nav class="navbar{% if session.get('user') %} mobile-bottom-nav{% endif %}">
-    <a class="brand" href="/dashboard">TechStore</a>
+<nav class="navbar{% if session.get('user') %} mobile-bottom-nav{% endif %}" aria-label="Main navigation">
+    <a class="brand" href="/dashboard"><span class="brand-mark" aria-hidden="true"></span>TechStore</a>
     {% if session.get("user") %}
     <div class="nav-links">
-        <a href="/dashboard">Products</a>
-        <a href="/cart">
-            🛒 Cart
-            <span class="cart-badge">
-                {{ session.get("cart", {}).values() | sum }}
-            </span>
-        </a>
-        <a href="/logout">Log out</a>
+        <a class="nav-home" href="/dashboard" aria-current="page">Home</a>
+        <a href="/dashboard#featured-products">Products</a>
+        <a href="/dashboard#featured-products">Categories</a>
+        <a href="/dashboard#featured-products">Deals</a>
+        <a href="/dashboard#featured-products">Support</a>
     </div>
+    <form class="header-search" role="search" onsubmit="return false">
+        <span aria-hidden="true">⌕</span>
+        <input type="search" id="product-search" placeholder="Search for products, brands..." aria-label="Search for products and brands">
+    </form>
+    <a class="favorites-link" href="/dashboard#featured-products" aria-label="Favorites">♡</a>
+    <a class="header-cart" href="/cart" aria-label="Cart">
+        <span aria-hidden="true">🛒</span>
+        <span class="cart-badge">{{ session.get("cart", {}).values() | sum }}</span>
+    </a>
+    <span class="profile-icon" aria-hidden="true"></span>
+    <span class="profile-name">{{ session.get("user") }} <span aria-hidden="true">⌄</span></span>
+    <a class="logout-link" href="/logout">Log out</a>
     {% endif %}
 </nav>
 
@@ -29,5 +38,16 @@
     {% block content %}{% endblock %}
 </main>
 
+<script>
+    const productSearch = document.getElementById("product-search");
+    if (productSearch) {
+        productSearch.addEventListener("input", () => {
+            const query = productSearch.value.trim().toLowerCase();
+            document.querySelectorAll(".product-card").forEach((card) => {
+                card.hidden = !card.textContent.toLowerCase().includes(query);
+            });
+        });
+    }
+</script>
 </body>
 </html>
