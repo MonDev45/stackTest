@@ -75,7 +75,7 @@ def login():
         else:
             session["fails"] = session.get("fails", 0) + 1
             session["locked_until"] = time.time() + 900
-            msg = "Wrong emai or psssww."
+            msg = "Wrong email or password."
     return page("Login", LOGIN, msg=msg)
 
 
