@@ -108,7 +108,7 @@ def dashboard():
         "Dashboard",
         'dashboard.html',
         name=session.get("name", "User"),
-        products=PRODUCTS_nee,
+        products=PRODUCTS,
         message=message
     )
 
