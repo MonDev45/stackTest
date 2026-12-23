@@ -1,8 +1,5 @@
 Flask==3.1.2
-Flask-SQLAlchemy==3.1.1
-SQLAlchemy==2.0.44
-alembic==1.17.1
-psycopg[binary]==3.2.12
 Flask-WTF==1.2.2
+pymongo==4.10.1
 pytest==8.4.2
 gunicorn==23.0.0
