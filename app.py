@@ -442,9 +442,11 @@ def register_routes(app):
         category = request.args.get("category",type=int)
         q = request.args.get("q","")[:100]
         deals = request.args.get("deals") == "1"
+        cart = cart_for(g.user.id)
+        cart_quantities = {item.product_id: item.quantity for item in cart.items} if cart else {}
         return render_template("dashboard.html", title="Dashboard", name=g.user.name,
             result=catalog(q,category,page,deals=deals), categories=find("categories",sort=("name",ASCENDING)),
-            q=q, category=category, deals=deals)
+            q=q, category=category, deals=deals, cart_quantities=cart_quantities)
 
     @app.post("/cart/<action>/<int:product_id>")
     @login_required
@@ -452,7 +454,19 @@ def register_routes(app):
         if action not in ("add","decrease","remove"):
             raise DomainError("Invalid cart action.")
         change_cart(g.user.id,product_id,action)
-        if request.form.get("source")=="cart" or action!="add":
+        source = request.form.get("source")
+        if source == "cart":
+            return redirect(url_for("view_cart"))
+        if source == "dashboard":
+            if action == "add":
+                flash("Product added to cart.")
+            page = max(request.form.get("page", 1, type=int), 1)
+            category = request.form.get("category", type=int)
+            q = request.form.get("q", "")[:100]
+            deals = request.form.get("deals") == "1"
+            return redirect(url_for("dashboard", page=page, category=category, q=q,
+                                    deals=1 if deals else None, _anchor=f"product-{product_id}"))
+        if action!="add":
             return redirect(url_for("view_cart"))
         flash("Product added to cart.")
         return redirect(url_for("dashboard",_anchor=f"product-{product_id}"))
