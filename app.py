@@ -1023,4 +1023,4 @@ def test_storefront_pages(client):
     assert client.get("/orders").status_code == 200
 
 if __name__ == '__main__':
-    store_app.run(host='0.0.0.0', port=5010, debug=False)
+    app.run(host='0.0.0.0', port=5010, debug=False)
