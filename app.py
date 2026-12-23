@@ -465,11 +465,11 @@ def register_routes(app):
             q = request.form.get("q", "")[:100]
             deals = request.form.get("deals") == "1"
             return redirect(url_for("dashboard", page=page, category=category, q=q,
-                                    deals=1 if deals else None, _anchor=f"product-{product_id}"))
+                                    deals=1 if deals else None))
         if action!="add":
             return redirect(url_for("view_cart"))
         flash("Product added to cart.")
-        return redirect(url_for("dashboard",_anchor=f"product-{product_id}"))
+        return redirect(url_for("dashboard"))
 
     @app.get("/cart")
     @login_required
