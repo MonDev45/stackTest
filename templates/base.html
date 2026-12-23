@@ -21,4 +21,43 @@
 {% endif %}</nav>
 <main{% if current_user %} class="mobile-bottom-nav-content"{% endif %}>
 {% for message in get_flashed_messages() %}<div class="success">{{ message }}</div>{% endfor %}
-{% block content %}{% endblock %}</main></body></html>
+{% block content %}{% endblock %}</main>
+<script>
+(() => {
+    const storageKey = "cart-action-scroll-position";
+    try {
+        const savedPosition = sessionStorage.getItem(storageKey);
+        if (savedPosition !== null) {
+            sessionStorage.removeItem(storageKey);
+            const scrollPosition = Number(savedPosition);
+            if (Number.isFinite(scrollPosition)) {
+                const previousScrollRestoration = history.scrollRestoration;
+                if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+                window.addEventListener("pageshow", () => {
+                    requestAnimationFrame(() => {
+                        window.scrollTo(0, scrollPosition);
+                        if ("scrollRestoration" in history) {
+                            history.scrollRestoration = previousScrollRestoration;
+                        }
+                    });
+                }, { once: true });
+            }
+        }
+    } catch (_) {
+        // Scroll preservation is optional when session storage is unavailable.
+    }
+
+    document.addEventListener("submit", event => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        const actionPath = new URL(form.action, window.location.href).pathname;
+        if (/(?:^|\/)cart\/(?:add|decrease|remove)\/\d+\/?$/.test(actionPath)) {
+            try {
+                sessionStorage.setItem(storageKey, String(window.scrollY));
+            } catch (_) {
+                // Let the cart action submit normally if session storage is unavailable.
+            }
+        }
+    });
+})();
+</script></body></html>
