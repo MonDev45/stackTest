@@ -36,8 +36,16 @@
 <div class="product-pricing"><span class="price">₹{{ "{:,.2f}".format(product.price) }}</span>
 {% if product.old_price and product.old_price > product.price %}<span class="old-price">₹{{ "{:,.2f}".format(product.old_price) }}</span>
 <span class="discount">{{ ((1-product.price/product.old_price)*100)|int }}% OFF</span>{% endif %}</div>
-<form method="post" action="{{ url_for('cart_action', action='add', product_id=product.id) }}">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button {% if not product.stock %}disabled{% endif %}>🛒 &nbsp; Add to Cart</button></form>
+{% set quantity = cart_quantities.get(product.id, 0) %}
+<div class="product-quantity" aria-label="Quantity in cart: {{ quantity }}">
+<form method="post" action="{{ url_for('cart_action', action='decrease', product_id=product.id, page=result.page, q=q, category=category, deals=1 if deals else None) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="source" value="dashboard"><button aria-label="Decrease {{ product.name }} quantity" {% if quantity <= 0 %}disabled{% endif %}>−</button></form>
+<span class="quantity-value" aria-live="polite">{{ quantity }}</span>
+<form method="post" action="{{ url_for('cart_action', action='add', product_id=product.id, page=result.page, q=q, category=category, deals=1 if deals else None) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="source" value="dashboard"><button aria-label="Increase {{ product.name }} quantity" {% if not product.stock or quantity >= product.stock %}disabled{% endif %}>+</button></form>
+</div>
+{% if quantity == 0 %}<form class="product-add-form" method="post" action="{{ url_for('cart_action', action='add', product_id=product.id, page=result.page, q=q, category=category, deals=1 if deals else None) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="source" value="dashboard"><button {% if not product.stock %}disabled{% endif %}>🛒 &nbsp; Add to Cart</button></form>{% endif %}
 </div>{% else %}<p>No products found.</p>{% endfor %}</div>
 <div class="pagination">{% if result.has_prev %}<a href="{{ url_for('dashboard', page=result.prev_num, q=q, category=category, deals=1 if deals else None) }}">← Previous</a>{% endif %}
 <span>Page {{ result.page }} of {{ result.pages or 1 }}</span>

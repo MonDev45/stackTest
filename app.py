@@ -393,9 +393,12 @@ def register_routes(app):
         category = request.args.get("category", type=int)
         q = request.args.get("q", "")[:100]
         result = catalog(q, category, page, deals=request.args.get("deals") == "1")
+        cart = cart_for(g.user.id)
+        cart_quantities = {item.product_id: item.quantity for item in cart.items} if cart else {}
         return render_template("dashboard.html", title="Dashboard", name=g.user.name, result=result,
                                categories=db.session.scalars(select(Category).order_by(Category.name)).all(),
-                               q=q, category=category, deals=request.args.get("deals") == "1")
+                               cart_quantities=cart_quantities, q=q, category=category,
+                               deals=request.args.get("deals") == "1")
 
     @app.post("/cart/<action>/<int:product_id>")
     @login_required
@@ -403,6 +406,9 @@ def register_routes(app):
         if action not in ("add", "decrease", "remove"):
             raise DomainError("Invalid cart action.")
         change_cart(g.user.id, product_id, action)
+        if request.form.get("source") == "dashboard":
+            dashboard_args = {key: request.args[key] for key in ("page", "q", "category", "deals") if key in request.args}
+            return redirect(url_for("dashboard", **dashboard_args, _anchor=f"product-{product_id}"))
         if request.form.get("source") == "cart" or action != "add":
             return redirect(url_for("view_cart"))
         flash("Product added to cart.")
