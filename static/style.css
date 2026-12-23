@@ -373,9 +373,16 @@
     .product-card button {
         width: 100%;
         padding: 8px 10px;
+        border: 1px solid #0755e9;
         border-radius: 8px;
-        background: #0755e9;
+        background: #fff;
+        color: #0755e9;
         font-size: 12px;
+    }
+
+    .product-card button:hover {
+        background: #eff6ff;
+        color: #0755e9;
     }
 
     .cart-badge {
