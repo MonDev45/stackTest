@@ -103,12 +103,12 @@ def dashboard():
         return redirect(url_for("login"))
 
     message = session.pop("message", "")
-
+    PRODUCTS_nee = []
     return page(
         "Dashboard",
         'dashboard.html',
         name=session.get("name", "User"),
-        products=PRODUCTS,
+        products=PRODUCTS_nee,
         message=message
     )
 
