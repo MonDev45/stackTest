@@ -47,16 +47,83 @@
         // Scroll preservation is optional when session storage is unavailable.
     }
 
-    document.addEventListener("submit", event => {
+    document.addEventListener("submit", async event => {
         const form = event.target;
         if (!(form instanceof HTMLFormElement)) return;
         const actionPath = new URL(form.action, window.location.href).pathname;
-        if (/(?:^|\/)cart\/(?:add|decrease|remove)\/\d+\/?$/.test(actionPath)) {
+        const match = actionPath.match(/(?:^|\/)cart\/(add|decrease|remove)\/(\d+)\/?$/);
+        if (!match) return;
+
+        event.preventDefault();
+        const fallback = () => {
             try {
                 sessionStorage.setItem(storageKey, String(window.scrollY));
             } catch (_) {
-                // Let the cart action submit normally if session storage is unavailable.
+                // The normal form submission remains available without storage.
             }
+            HTMLFormElement.prototype.submit.call(form);
+        };
+        const csrfToken = form.elements.namedItem("csrf_token")?.value;
+        if (!csrfToken) {
+            fallback();
+            return;
+        }
+
+        const showUncertainActionError = () => {
+            const errorMessage = document.createElement("div");
+            errorMessage.setAttribute("role", "alert");
+            errorMessage.style.cssText = "color: #b91c1c; margin-top: 8px;";
+            errorMessage.append("We couldn't confirm whether your cart was updated. Refresh the page to check before trying again. ");
+            const refreshLink = document.createElement("a");
+            refreshLink.href = window.location.href;
+            refreshLink.textContent = "Refresh page";
+            errorMessage.append(refreshLink);
+            form.insertAdjacentElement("afterend", errorMessage);
+        };
+        let response;
+        try {
+            response = await fetch(`/api/cart/${match[2]}/${match[1]}`, {
+                method: "POST",
+                headers: { "X-CSRFToken": csrfToken, Accept: "application/json" },
+                credentials: "same-origin"
+            });
+        } catch (_) {
+            showUncertainActionError();
+            return;
+        }
+        if (!response.ok) {
+            const errorMessage = document.createElement("div");
+            errorMessage.setAttribute("role", "alert");
+            errorMessage.style.cssText = "color: #b91c1c; margin-top: 8px;";
+            errorMessage.textContent = "Unable to update your cart. Please try again.";
+            form.insertAdjacentElement("afterend", errorMessage);
+            return;
+        }
+
+        const scrollPosition = window.scrollY;
+        try {
+            const pageResponse = await fetch(window.location.href, {
+                credentials: "same-origin",
+                cache: "no-store"
+            });
+            if (!pageResponse.ok) {
+                window.location.reload();
+                return;
+            }
+            const page = new DOMParser().parseFromString(await pageResponse.text(), "text/html");
+            const currentMain = document.querySelector("main");
+            const refreshedMain = page.querySelector("main");
+            if (!currentMain || !refreshedMain) {
+                window.location.reload();
+                return;
+            }
+            currentMain.replaceChildren(...refreshedMain.childNodes);
+            const cartBadge = document.querySelector(".cart-badge");
+            const refreshedBadge = page.querySelector(".cart-badge");
+            if (cartBadge && refreshedBadge) cartBadge.textContent = refreshedBadge.textContent;
+            window.scrollTo(0, scrollPosition);
+        } catch (_) {
+            window.location.reload();
         }
     });
 })();
