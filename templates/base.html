@@ -1,53 +1,24 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ title }} | TechStore</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} | TechStore</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
 <body>
-
-<nav class="navbar{% if session.get('user') %} mobile-bottom-nav{% endif %}" aria-label="Main navigation">
-    <a class="brand" href="/dashboard"><span class="brand-mark" aria-hidden="true"></span>TechStore</a>
-    {% if session.get("user") %}
-    <div class="nav-links">
-        <a class="nav-home" href="/dashboard" aria-current="page">Home</a>
-        <a href="/dashboard#featured-products">Products</a>
-        <a href="/dashboard#featured-products">Categories</a>
-        <a href="/dashboard#featured-products">Deals</a>
-        <a href="/dashboard#featured-products">Support</a>
-    </div>
-    <form class="header-search" role="search" onsubmit="return false">
-        <span aria-hidden="true">⌕</span>
-        <input type="search" id="product-search" placeholder="Search for products, brands..." aria-label="Search for products and brands">
-    </form>
-    <a class="favorites-link" href="/dashboard#featured-products" aria-label="Favorites">♡</a>
-    <a class="header-cart" href="/cart" aria-label="Cart">
-        <span aria-hidden="true">🛒</span>
-        <span class="cart-badge">{{ session.get("cart", {}).values() | sum }}</span>
-    </a>
-    <span class="profile-icon" aria-hidden="true"></span>
-    <span class="profile-name">{{ session.get("user") }} <span aria-hidden="true">⌄</span></span>
-    <a class="logout-link" href="/logout">Log out</a>
-    {% endif %}
-</nav>
-
-<main{% if session.get('user') %} class="mobile-bottom-nav-content"{% endif %}>
-    {% block content %}{% endblock %}
-</main>
-
-<script>
-    const productSearch = document.getElementById("product-search");
-    if (productSearch) {
-        productSearch.addEventListener("input", () => {
-            const query = productSearch.value.trim().toLowerCase();
-            document.querySelectorAll(".product-card").forEach((card) => {
-                card.hidden = !card.textContent.toLowerCase().includes(query);
-            });
-        });
-    }
-</script>
-</body>
-</html>
+<nav class="navbar{% if current_user %} mobile-bottom-nav{% endif %}" aria-label="Main navigation">
+<a class="brand" href="{{ url_for('dashboard') if current_user else url_for('login') }}"><span class="brand-mark" aria-hidden="true"></span>TechStore</a>
+{% if current_user %}
+<div class="nav-links">
+<a class="nav-home" href="{{ url_for('dashboard') }}">Home</a>
+<a href="{{ url_for('dashboard') }}#featured-products">Products</a>
+<a href="{{ url_for('dashboard') }}#categories">Categories</a>
+<a href="{{ url_for('dashboard', deals=1) }}">Deals</a>
+<a href="{{ url_for('orders') }}">Orders</a>
+{% if current_user.role == 'admin' %}<a href="{{ url_for('admin') }}">Admin</a>{% endif %}
+</div>
+<form class="header-search" role="search" action="{{ url_for('dashboard') }}">
+<span aria-hidden="true">⌕</span><input name="q" type="search" value="{{ request.args.get('q','') }}" placeholder="Search for products, brands..." aria-label="Search products"></form>
+<a class="header-cart" href="{{ url_for('view_cart') }}" aria-label="Cart"><span aria-hidden="true">🛒</span><span class="cart-badge">{{ nav_count }}</span></a>
+<span class="profile-icon" aria-hidden="true"></span><span class="profile-name">{{ current_user.email }}</span>
+<form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="logout-link" type="submit">Log out</button></form>
+{% endif %}</nav>
+<main{% if current_user %} class="mobile-bottom-nav-content"{% endif %}>
+{% for message in get_flashed_messages() %}<div class="success">{{ message }}</div>{% endfor %}
+{% block content %}{% endblock %}</main></body></html>

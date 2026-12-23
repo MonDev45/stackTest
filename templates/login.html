@@ -9,6 +9,7 @@
     {% endif %}
 
     <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>Email</label>
         <input name="email" type="email"
                placeholder="Enter your email" required>

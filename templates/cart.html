@@ -1,113 +1,24 @@
-{% extends "base.html" %}
-{% block content %}
-<h1>Shopping Cart</h1>
-
-<p class="muted">{{ cart_count }} item(s) in your cart</p>
-
-{% if items %}
-
-<div class="cart-layout">
-
-    <div class="cart-items">
-
-        {% for item in items %}
-
-        <div class="cart-item">
-
-            <div class="cart-icon">
-                {{ item.icon }}
-            </div>
-
-            <div class="cart-details">
-
-                <h3>{{ item.name }}</h3>
-
-                <span class="muted">
-                    ₹{{ "{:,}".format(item.price) }} per item
-                </span>
-
-                <div class="quantity">
-
-                    <form method="post"
-                          action="{{ url_for('decrease_quantity', product_id=item.id) }}">
-                        <button type="submit">−</button>
-                    </form>
-
-                    <strong>{{ item.quantity }}</strong>
-
-                    <form method="post"
-                          action="{{ url_for('add_to_cart', product_id=item.id) }}">
-                        <input type="hidden" name="source" value="cart">
-                        <button type="submit">+</button>
-                    </form>
-
-                </div>
-
-                <form method="post"
-                      action="{{ url_for('remove_from_cart', product_id=item.id) }}">
-                    <button class="remove" type="submit">
-                        Remove
-                    </button>
-                </form>
-
-            </div>
-
-            <strong>₹{{ "{:,}".format(item.subtotal) }}</strong>
-
-        </div>
-
-        {% endfor %}
-
-        <p style="margin-top:25px;">
-            <a href="/dashboard">← Continue Shopping</a>
-        </p>
-
-    </div>
-
-    <div class="summary">
-
-        <h2>Order Summary</h2>
-
-        <div class="summary-row">
-            <span>Total items</span>
-            <strong>{{ cart_count }}</strong>
-        </div>
-
-        <div class="summary-row">
-            <span>Subtotal</span>
-            <strong>₹{{ "{:,}".format(total) }}</strong>
-        </div>
-
-        <div class="summary-row">
-            <span>Delivery</span>
-            <strong style="color:green;">FREE</strong>
-        </div>
-
-        <div class="summary-row total">
-            <span>Total</span>
-            <span id="cart-total">
-                ₹{{ "{:,}".format(total) }}
-            </span>
-        </div>
-
-        <form method="post" action="/checkout">
-            <button class="checkout" type="submit">
-                Proceed to Checkout
-            </button>
-        </form>
-
-    </div>
-
-</div>
-
-{% else %}
-
-<div class="empty-cart">
-    <div class="empty-icon">🛒</div>
-    <h2>Your cart is empty</h2>
-    <p class="muted">Add some products to get started.</p>
-    <a href="/dashboard">Browse Products</a>
-</div>
-
-{% endif %}
+{% extends "base.html" %}{% block content %}
+<h1>Shopping Cart</h1><p class="muted">{{ count }} item(s) in your cart</p>
+{% if items %}<div class="cart-layout"><div class="cart-items">
+{% for item in items %}<div class="cart-item"><div class="cart-icon">{{ item.icon }}</div>
+<div class="cart-details"><h3>{{ item.name }}</h3><span class="muted">₹{{ "{:,.2f}".format(item.price) }} per item</span>
+<div class="quantity">{% for action, label in [('decrease','−'), ('add','+')] %}
+<form method="post" action="{{ url_for('cart_action', action=action, product_id=item.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="source" value="cart"><button>{{ label }}</button></form>
+{% if loop.first %}<strong>{{ item.quantity }}</strong>{% endif %}{% endfor %}</div>
+<form method="post" action="{{ url_for('cart_action', action='remove', product_id=item.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="remove">Remove</button></form>
+</div><strong>₹{{ "{:,.2f}".format(item.subtotal) }}</strong></div>{% endfor %}
+<p><a href="{{ url_for('dashboard') }}">← Continue Shopping</a></p></div>
+<div class="summary"><h2>Order Summary</h2>
+<div class="summary-row"><span>Total items</span><strong>{{ count }}</strong></div>
+<div class="summary-row"><span>Subtotal</span><strong>₹{{ "{:,.2f}".format(subtotal) }}</strong></div>
+<div class="summary-row"><span>Delivery</span><strong>FREE</strong></div>
+<form method="post" action="{{ url_for('checkout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Coupon (optional)<input name="coupon" placeholder="WELCOME10"></label>
+<label>Simulated payment<select name="payment"><option value="success">Approve</option><option value="decline">Decline</option></select></label>
+<p class="muted">Discount is calculated at checkout.</p>
+<div class="summary-row total"><span>Subtotal</span><span>₹{{ "{:,.2f}".format(subtotal) }}</span></div>
+<button class="checkout">Place Order</button></form></div></div>
+{% else %}<div class="empty-cart"><div class="empty-icon">🛒</div><h2>Your cart is empty</h2><a href="{{ url_for('dashboard') }}">Browse Products</a></div>{% endif %}
 {% endblock %}

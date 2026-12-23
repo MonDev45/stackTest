@@ -826,3 +826,11 @@
         flex: 0 0 auto;
     }
 }
+
+.filters { display: flex; align-items: end; gap: 12px; margin: 12px 0 18px; flex-wrap: wrap; }
+.filters input { width: auto; }
+select { display: block; padding: 11px; margin-top: 6px; border: 1px solid #cbd5e1; border-radius: 7px; background: white; color: #172033; }
+.pagination { display: flex; gap: 16px; justify-content: center; align-items: center; margin: 22px 0; }
+.navbar .logout-link { background: transparent; color: #f8fafc; padding: 5px; }
+.summary { margin-bottom: 16px; }
+.summary form button, .auth-card form button { margin-top: 12px; }
