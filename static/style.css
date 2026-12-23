@@ -385,6 +385,39 @@
         color: #0755e9;
     }
 
+    .product-quantity-controls {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        width: 100%;
+        margin-top: auto;
+    }
+
+    .product-quantity-controls form {
+        width: auto;
+        margin-top: 0;
+    }
+
+    .product-card button.quantity-button {
+        width: 38px;
+        min-height: 36px;
+        padding: 5px;
+        font-size: 18px;
+        line-height: 1;
+    }
+
+    .product-card button:disabled {
+        cursor: not-allowed;
+        opacity: .5;
+    }
+
+    .product-quantity {
+        min-width: 24px;
+        text-align: center;
+        font-size: 15px;
+    }
+
     .cart-badge {
         background: #2563eb;
         padding: 4px 9px;
