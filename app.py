@@ -745,11 +745,14 @@ def payment_webhook():
     if not event_id or len(event_id)>128 or not transaction_id or len(transaction_id)>128 or status not in ("succeeded","failed"):
         raise DomainError("Invalid payment event.")
     db=database()
-    if False:
-        return jsonify(ok=True,duplicate=True)
     order=get("orders",event.get("order_id"))
     if not order:
         raise DomainError("Order not found.",404)
+    try:
+        db.webhook_events.insert_one({"event_id":event_id,"order_id":order.id,
+            "transaction_id":transaction_id,"status":status,"received_at":now()})
+    except DuplicateKeyError:
+        return jsonify(ok=True,duplicate=True)
     if status=="succeeded":
         result=db.orders.update_one({"_id":order.id},
             {"$push":{"payment.transactions":{"id":transaction_id,"event_id":event_id,"status":status,"received_at":now()}}})
@@ -761,11 +764,6 @@ def payment_webhook():
         if result.modified_count:
             for item in order.items:
                 db.products.update_one({"_id":item.product_id},{"$inc":{"stock":item.quantity}})
-    try:
-        db.webhook_events.insert_one({"event_id":event_id,"order_id":order.id,
-            "transaction_id":transaction_id,"status":status,"received_at":now()})
-    except DuplicateKeyError:
-        return jsonify(ok=True,duplicate=True)
     return jsonify(ok=True,duplicate=False)
 
 
@@ -1192,6 +1190,8 @@ def test_checkout_idempotency_webhook_and_partial_refund(client,store_app):
     assert client.post("/api/payments/webhook",data=raw,headers={**headers,"Content-Type":"application/json"}).status_code==200
     duplicate=client.post("/api/payments/webhook",data=raw,headers={**headers,"Content-Type":"application/json"})
     assert duplicate.json["duplicate"] is True
+    with store_app.app_context():
+        assert len(get("orders",first.json["id"]).payment.transactions)==1
     client.post("/api/auth/logout")
     client.post("/api/auth/login",json=dict(email="admin@example.test",password="password123"))
     first_refund=client.post(f"/api/orders/{first.json['id']}/refunds",json=dict(amount="25.00"))
@@ -1200,8 +1200,6 @@ def test_checkout_idempotency_webhook_and_partial_refund(client,store_app):
     assert second_refund.status_code==201, second_refund.get_json()
     assert second_refund.json["refunded_total"]=="50.00"
     assert client.post(f"/api/orders/{first.json['id']}/refunds",json=dict(amount="999")).status_code==400
-    with store_app.app_context():
-        assert len(get("orders",first.json["id"]).payment.transactions)==1
 
 
 def test_checkout_uses_one_product_read_for_many_items(client,store_app):
