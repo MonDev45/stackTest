@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-004",
+  "title": "Search misses differently cased product names",
+  "description": "Searching with a different letter case returns no matching product.",
+  "reproduction_steps": "Search for \u201cheadphones\u201d when the catalog item is named \u201cAlpha Headphones\u201d.",
+  "expected_result": "Search should match product names regardless of letter case.",
+  "actual_result": "The matching product is omitted from results.",
+  "severity": "P2",
+  "difficulty": "Easy",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

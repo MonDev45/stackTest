@@ -1,0 +1,116 @@
+{
+  "baseline_commit": "51d97d002b38146a4688cab41f350adb1b12ae10",
+  "individual_branches": {
+    "BUG-001": {
+      "branch": "benchmark/bug-001",
+      "commit": "b403f94b0474e5d0b53d8d87e7e12a9feffbcff6"
+    },
+    "BUG-002": {
+      "branch": "benchmark/bug-002",
+      "commit": "817d85708b0bec48e364eac275df4fa2d698d33a"
+    },
+    "BUG-003": {
+      "branch": "benchmark/bug-003",
+      "commit": "90075cc794a33b7e44cbe9690cd8b3c76b89361c"
+    },
+    "BUG-004": {
+      "branch": "benchmark/bug-004",
+      "commit": "7f75515b9dd7e44e849e374a2f2640ff09cb8b71"
+    },
+    "BUG-005": {
+      "branch": "benchmark/bug-005",
+      "commit": "ea24105cdb47257bc716878965bb804b8bbb8de7"
+    },
+    "BUG-006": {
+      "branch": "benchmark/bug-006",
+      "commit": "cfcd9047e2e4e543530956ad83cdadc050c1c0a2"
+    },
+    "BUG-007": {
+      "branch": "benchmark/bug-007",
+      "commit": "4b42321c6f96412a10a4eb885fcb90b9f6a20c03"
+    },
+    "BUG-008": {
+      "branch": "benchmark/bug-008",
+      "commit": "7d27de2272c3b7bd06eab967c090b60ae63b06cc"
+    },
+    "BUG-009": {
+      "branch": "benchmark/bug-009",
+      "commit": "7c6e3f43cd60e0da5ca59535b11e2f728a670697"
+    },
+    "BUG-010": {
+      "branch": "benchmark/bug-010",
+      "commit": "33c783f2f41ac5a711a0e66fb44fd6c325edb56c"
+    },
+    "BUG-011": {
+      "branch": "benchmark/bug-011",
+      "commit": "6c437232d30dd5a95251237815dbc4625d0c2bfb"
+    },
+    "BUG-012": {
+      "branch": "benchmark/bug-012",
+      "commit": "4f22e28002b91226e927a20c6c7adc5adbd26d0a"
+    },
+    "BUG-013": {
+      "branch": "benchmark/bug-013",
+      "commit": "7b2e39947d98665dcc9b7542f8dd5bf13dd8b635"
+    },
+    "BUG-014": {
+      "branch": "benchmark/bug-014",
+      "commit": "2c58d2fef95a2d3f245931e6ebb8ae81d492110c"
+    },
+    "BUG-015": {
+      "branch": "benchmark/bug-015",
+      "commit": "a0e69c25931691949203917cdcf50777eb7eaf99"
+    },
+    "BUG-016": {
+      "branch": "benchmark/bug-016",
+      "commit": "8448e7d3959643c4a856e91acb9b08ddccd90b69"
+    },
+    "BUG-017": {
+      "branch": "benchmark/bug-017",
+      "commit": "3b71ea65d5295f9b76856a127d64659dde58267e"
+    },
+    "BUG-018": {
+      "branch": "benchmark/bug-018",
+      "commit": "2ea1ecaf963afee6a5f72e459459ed850b278fa0"
+    },
+    "BUG-019": {
+      "branch": "benchmark/bug-019",
+      "commit": "1b191124a2df9d38797fd66e6f53921a1e888232"
+    },
+    "BUG-020": {
+      "branch": "benchmark/bug-020",
+      "commit": "937c025e1921b488a9f0c5b55a84e3210e60456b"
+    }
+  },
+  "combined_branch": "benchmark/combined",
+  "combined_bugs": [
+    "BUG-001",
+    "BUG-002",
+    "BUG-003",
+    "BUG-004",
+    "BUG-005",
+    "BUG-006",
+    "BUG-007",
+    "BUG-008",
+    "BUG-009",
+    "BUG-010",
+    "BUG-011",
+    "BUG-013",
+    "BUG-014",
+    "BUG-015",
+    "BUG-016",
+    "BUG-018",
+    "BUG-019",
+    "BUG-020"
+  ],
+  "omitted_from_combined": [
+    {
+      "id": "BUG-012",
+      "reason": "Conflicts with BUG-014: BUG-012 confirms declined checkouts; BUG-014 requires declined checkout to fail."
+    },
+    {
+      "id": "BUG-017",
+      "reason": "Conflicts with BUG-015: BUG-017 requires atomic inventory rejection; BUG-015 deliberately allows overselling."
+    }
+  ]
+}

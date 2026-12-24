@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-010",
+  "title": "Expired coupon is accepted at checkout",
+  "description": "A coupon past its expiration time still reduces the order total.",
+  "reproduction_steps": "Create or use an expired coupon and apply it at checkout.",
+  "expected_result": "An expired coupon should be rejected and the order total should remain unchanged.",
+  "actual_result": "Checkout accepts the coupon.",
+  "severity": "P1",
+  "difficulty": "Medium",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

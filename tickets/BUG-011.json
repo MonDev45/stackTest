@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-011",
+  "title": "Order history exposes another customer's purchases",
+  "description": "A customer can see another account\u2019s orders through the order history API.",
+  "reproduction_steps": "Place an order as one customer, then sign in as another and request the order list and order detail.",
+  "expected_result": "Customers should only see their own orders.",
+  "actual_result": "The other customer\u2019s order is returned.",
+  "severity": "P0",
+  "difficulty": "Hard",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

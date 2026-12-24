@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-008",
+  "title": "Removing one item empties the whole cart",
+  "description": "Removing a product also removes the other products in the cart.",
+  "reproduction_steps": "Add two different products and remove only the first one.",
+  "expected_result": "The selected product should be removed while the other stays in the cart.",
+  "actual_result": "The cart becomes empty.",
+  "severity": "P1",
+  "difficulty": "Medium",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

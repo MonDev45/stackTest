@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-015",
+  "title": "Two customers can buy the final unit",
+  "description": "Two customers with carts containing the same product can both check out when only one unit remains.",
+  "reproduction_steps": "Add the product to both carts while stock is available. Set stock to one and submit both checkouts concurrently.",
+  "expected_result": "At most one order should consume the final unit.",
+  "actual_result": "Both purchases succeed and stock becomes negative.",
+  "severity": "P0",
+  "difficulty": "Expert",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

@@ -120,7 +120,7 @@
             currentMain.replaceChildren(...refreshedMain.childNodes);
             const cartBadge = document.querySelector(".cart-badge");
             const refreshedBadge = page.querySelector(".cart-badge");
-            if (cartBadge && refreshedBadge) cartBadge.textContent = refreshedBadge.textContent;
+
             window.scrollTo(0, scrollPosition);
         } catch (_) {
             window.location.reload();

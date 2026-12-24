@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-003",
+  "title": "Cart badge stays unchanged after removal",
+  "description": "The header cart count does not decrease when an item is removed without navigating away.",
+  "reproduction_steps": "Add two products. Remove one from the cart and watch the header count.",
+  "expected_result": "The badge should immediately show the remaining item count.",
+  "actual_result": "The cart contents change but the badge keeps its earlier value.",
+  "severity": "P2",
+  "difficulty": "Easy",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

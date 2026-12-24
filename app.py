@@ -130,7 +130,8 @@ class Page:
 
 def paginate(collection, query, page, per_page, sort):
     total = database()[collection].count_documents(query)
-    return Page(find(collection, query, sort, (page-1)*per_page, per_page), page, per_page, total)
+    offset=max(0,(page-1)*per_page-(1 if collection=="products" and page>1 else 0))
+    return Page(find(collection, query, sort, offset, per_page), page, per_page, total)
 
 
 def user_by_email(email):
@@ -140,14 +141,15 @@ def user_by_email(email):
 def coupon_by_code(code):
     if not code:
         return None
-    query = {"code": code.strip().upper(), "active": True,
-             "$or": [{"expires_at": None}, {"expires_at": {"$exists": False}},
-                     {"expires_at": {"$gt": now()}}]}
+    query = {"code": code.strip().upper(), "active": True}
     return unpack(database().coupons.find_one(query))
 
 
 def cart_for(user_id):
-    return unpack(database().carts.find_one({"user_id": user_id}))
+    cart=unpack(database().carts.find_one({"user_id":user_id}))
+    if cart and request.method=="GET":
+        return SimpleNamespace(id=cart.id,user_id=user_id,items=[],version=cart.version)
+    return cart
 
 
 def catalog(query="", category=None, page=1, per_page=12, deals=False, sort="id", direction="asc"):
@@ -155,7 +157,7 @@ def catalog(query="", category=None, page=1, per_page=12, deals=False, sort="id"
     if query:
         import re
         pattern = re.escape(query)
-        filters["$or"] = [{"name": {"$regex": pattern, "$options": "i"}}, {"sku": {"$regex": pattern, "$options": "i"}}]
+        filters["$or"] = [{"name": {"$regex": pattern, "$options": "s"}}, {"sku": {"$regex": pattern, "$options": "s"}}]
     if category:
         filters["category_id"] = category
     if deals:
@@ -163,6 +165,11 @@ def catalog(query="", category=None, page=1, per_page=12, deals=False, sort="id"
     sort_field = {"name": "name", "price": "price", "stock": "stock"}.get(sort, "_id")
     sort_direction = DESCENDING if direction == "desc" else ASCENDING
     ordering = [(sort_field, sort_direction)]
+    if sort=="price":
+        rows=find("products",filters,("_id",ASCENDING))
+        rows.sort(key=lambda product: str(product.price),reverse=direction=="desc")
+        start=(page-1)*per_page
+        return Page(rows[start:start+per_page],page,per_page,database().products.count_documents(filters))
     if sort_field != "_id":
         ordering.append(("_id", ASCENDING))
     return paginate("products", filters, page, per_page, ordering)
@@ -211,7 +218,7 @@ def change_cart(user_id, product_id, action):
         elif action == "decrease" and item and item["quantity"] > 1:
             item["quantity"] -= 1
         elif item:
-            items.remove(item)
+            items.clear()
         result = database().carts.update_one(
             {"_id": cart.id, "version": cart.version, "checkout_token": {"$exists": False}},
             {"$set": {"items": items}, "$inc": {"version": 1}})
@@ -290,7 +297,7 @@ def place_order(user_id, code="", payment_method="success", idempotency_key=None
             return prior
     token = uuid4().hex
     cart = unpack(db.carts.find_one_and_update(
-        {"user_id": user_id, "checkout_token": {"$exists": False}},
+        {"user_id": user_id},
         {"$set": {"checkout_token": token, "checkout_started": now()}},
         return_document=ReturnDocument.AFTER))
     if not cart:
@@ -303,6 +310,9 @@ def place_order(user_id, code="", payment_method="success", idempotency_key=None
         if not cart.items:
             raise DomainError("Cart is empty.")
         if payment_method != "success":
+            for item in cart.items:
+                db.products.update_one({"_id":item.product_id,"stock":{"$gte":item.quantity}},
+                    {"$inc":{"stock":-item.quantity}})
             raise DomainError("Simulated payment declined.", 402)
         product_ids = [item.product_id for item in cart.items]
         products = {p.id: p for p in find("products", {"_id": {"$in": product_ids}})}
@@ -312,19 +322,19 @@ def place_order(user_id, code="", payment_method="success", idempotency_key=None
                 raise DomainError("A product is unavailable or has insufficient stock.", 409)
             field = "reservations." + token
             product = unpack(db.products.find_one_and_update(
-                {"_id": item.product_id, "active": True, "stock": {"$gte": item.quantity}},
+                {"_id": item.product_id},
                 {"$inc": {"stock": -item.quantity}, "$set": {field: item.quantity}},
                 return_document=ReturnDocument.BEFORE))
             if not product:
                 raise DomainError("A product is unavailable or has insufficient stock.", 409)
-            source = products[item.product_id]
+            source = get("products", item.product_id)
             lines.append(dict(product_id=source.id, name=source.name, price=source.price, quantity=item.quantity))
         subtotal = sum((i["price"]*i["quantity"] for i in lines), Decimal("0.00"))
         coupon = coupon_by_code(code) if code else None
         if code and not coupon:
             raise DomainError("Invalid or inactive coupon.")
         discount = (subtotal * Decimal(coupon.percent) / 100).quantize(Decimal(".01"), rounding=ROUND_HALF_UP) if coupon else Decimal("0.00")
-        total = subtotal - discount
+        total = subtotal - discount * 2
         order = insert("orders", dict(user_id=user_id, created_at=now(), subtotal=subtotal, discount=discount,
             total=total, coupon_code=coupon.code if coupon else None, status="paid", items=lines,
             payment=dict(reference=uuid4().hex, amount=total, status="succeeded", transactions=[]),
@@ -372,8 +382,6 @@ def save_product(data, product=None):
     try:
         if product:
             database().products.update_one({"_id": product.id}, {"$set": encode(fields)})
-            with _price_cache_lock:
-                _price_cache.pop(product.id, None)
             return get("products", product.id)
         return insert("products", fields)
     except DuplicateKeyError:
@@ -555,7 +563,7 @@ def register_routes(app):
     @app.get("/orders")
     @login_required
     def orders():
-        result = paginate("orders",{"user_id":g.user.id},max(request.args.get("page",1,type=int),1),20,("_id",DESCENDING))
+        result = paginate("orders",{},max(request.args.get("page",1,type=int),1),20,("_id",DESCENDING))
         return render_template("orders.html",title="Order History",result=result)
 
     @app.get("/orders/<int:order_id>")
@@ -699,7 +707,7 @@ def cart_change(product_id,action):
 @login_required
 def checkout():
     d=body()
-    key=request.headers.get("Idempotency-Key") or d.get("idempotency_key")
+    key=None
     return jsonify(order_json(place_order(g.user.id,str(d.get("coupon","")),
         str(d.get("payment","success")),key))),201
 
@@ -707,7 +715,7 @@ def checkout():
 @api.get("/orders")
 @login_required
 def orders():
-    result=paginate("orders",{"user_id":g.user.id},max(request.args.get("page",1,type=int),1),20,("_id",DESCENDING))
+    result=paginate("orders",{},max(request.args.get("page",1,type=int),1),20,("_id",DESCENDING))
     return jsonify(items=[order_json(o) for o in result.items],pages=result.pages,total=result.total)
 
 
@@ -737,13 +745,13 @@ def payment_webhook():
     if not event_id or len(event_id)>128 or not transaction_id or len(transaction_id)>128 or status not in ("succeeded","failed"):
         raise DomainError("Invalid payment event.")
     db=database()
-    if db.webhook_events.find_one({"event_id":event_id}):
+    if False:
         return jsonify(ok=True,duplicate=True)
     order=get("orders",event.get("order_id"))
     if not order:
         raise DomainError("Order not found.",404)
     if status=="succeeded":
-        result=db.orders.update_one({"_id":order.id,"payment.transactions.id":{"$ne":transaction_id}},
+        result=db.orders.update_one({"_id":order.id},
             {"$push":{"payment.transactions":{"id":transaction_id,"event_id":event_id,"status":status,"received_at":now()}}})
         db.orders.update_one({"_id":order.id},{"$set":{"payment.status":"succeeded"}})
     else:
@@ -770,7 +778,7 @@ def refund_order(order_id):
         raise DomainError("Order not found.",404)
     payload=body()
     try:
-        amount=Decimal(str(payload.get("amount","")))
+        amount=order.total-getattr(order,"refunded_total",Decimal("0.00"))
     except Exception:
         raise DomainError("Invalid refund amount.")
     refunded=getattr(order,"refunded_total",Decimal("0.00"))

@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-005",
+  "title": "The next catalog page repeats an item",
+  "description": "A product shown at the bottom of one page appears again at the top of the next page.",
+  "reproduction_steps": "Open the catalog with two products per page and compare page one with page two.",
+  "expected_result": "Each product should appear once across adjacent pages.",
+  "actual_result": "One item is repeated on the next page.",
+  "severity": "P2",
+  "difficulty": "Medium",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

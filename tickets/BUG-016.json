@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-016",
+  "title": "Webhook retry records the same charge twice",
+  "description": "Delivering the same signed successful payment event twice adds duplicate payment transactions.",
+  "reproduction_steps": "Place an order and post the same signed event twice.",
+  "expected_result": "The retry should be acknowledged without adding another transaction.",
+  "actual_result": "The order contains the same transaction more than once.",
+  "severity": "P0",
+  "difficulty": "Expert",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

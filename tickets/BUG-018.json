@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-018",
+  "title": "Product price shown in the cart stays stale",
+  "description": "After an administrator changes a product price, the cart continues to show the previous amount.",
+  "reproduction_steps": "Add a product to a cart. Change its price in the admin panel. Open the cart again.",
+  "expected_result": "The cart should display the current product price.",
+  "actual_result": "The cart still shows the previous price.",
+  "severity": "P1",
+  "difficulty": "Expert",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

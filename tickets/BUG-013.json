@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-013",
+  "title": "Rapid checkout submissions create duplicate orders",
+  "description": "Submitting checkout twice at nearly the same time can create more than one order for one cart.",
+  "reproduction_steps": "Prepare a cart with enough stock and submit two checkout requests concurrently.",
+  "expected_result": "One cart submission should create at most one order.",
+  "actual_result": "Both requests create a confirmed order.",
+  "severity": "P0",
+  "difficulty": "Hard",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

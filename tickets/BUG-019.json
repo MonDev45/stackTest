@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-019",
+  "title": "Partial refund returns the wrong amount",
+  "description": "Requesting a partial refund records a refund for a different amount.",
+  "reproduction_steps": "Place an order for 100 and request a refund of 25.",
+  "expected_result": "The refund should be 25 and the remaining refundable amount should be 75.",
+  "actual_result": "The recorded refund does not match the requested partial amount.",
+  "severity": "P1",
+  "difficulty": "Expert",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

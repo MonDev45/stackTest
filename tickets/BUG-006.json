@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-006",
+  "title": "Price sorting puts values in the wrong order",
+  "description": "Price sorting places some larger amounts before smaller amounts.",
+  "reproduction_steps": "Sort the catalog by price from low to high. Compare products priced 9 and 100.",
+  "expected_result": "Prices should increase numerically from one result to the next.",
+  "actual_result": "Some prices appear out of numeric order.",
+  "severity": "P2",
+  "difficulty": "Medium",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

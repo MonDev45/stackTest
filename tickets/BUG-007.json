@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-007",
+  "title": "Coupon discount is deducted twice",
+  "description": "The total after applying a coupon is lower than the displayed discount supports.",
+  "reproduction_steps": "Add a product priced at 9 and apply the SAVE10 coupon at checkout.",
+  "expected_result": "The 10 percent coupon should reduce the total once.",
+  "actual_result": "The order total reflects two discount deductions.",
+  "severity": "P1",
+  "difficulty": "Medium",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

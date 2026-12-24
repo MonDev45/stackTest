@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-014",
+  "title": "Failed payment consumes inventory",
+  "description": "A declined payment reduces available stock even though no order is placed.",
+  "reproduction_steps": "Record product stock, add the product to a cart, and decline payment.",
+  "expected_result": "Stock should be unchanged after payment is declined.",
+  "actual_result": "Available stock is lower after the failed checkout.",
+  "severity": "P0",
+  "difficulty": "Hard",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

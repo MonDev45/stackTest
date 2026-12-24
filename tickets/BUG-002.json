@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-002",
+  "title": "Product photos look distorted on mobile",
+  "description": "Product photos appear stretched in the mobile product cards.",
+  "reproduction_steps": "Open a product with an image on a narrow mobile viewport and compare its proportions with the desktop view.",
+  "expected_result": "The full product image should remain proportional inside its card.",
+  "actual_result": "The image fills the card dimensions and changes shape.",
+  "severity": "P2",
+  "difficulty": "Easy",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

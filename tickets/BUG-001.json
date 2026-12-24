@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-001",
+  "title": "Cart button covers product price",
+  "description": "The Add to Cart button overlaps the displayed price on the product list.",
+  "reproduction_steps": "Open the store on desktop. Find a product with an old price and discount. Compare the current price, discount, and Add to Cart button.",
+  "expected_result": "The price and button should have separate space and remain readable.",
+  "actual_result": "The button intrudes into the price row.",
+  "severity": "P2",
+  "difficulty": "Easy",
+  "environment": "MongoDB localhost:27017; Flask port 5010; desktop and mobile browsers as applicable",
+  "error_logs": null,
+  "screenshot_evidence": null
+}
