@@ -1124,8 +1124,13 @@ def test_order_history_is_scoped_to_each_customer(store_app,client):
     assert f"Order #{first_order}" in admin_html and f"Order #{second_order}" in admin_html
 
 
-def test_catalog_and_admin(client):
+def test_catalog_and_admin(client,store_app):
+    with store_app.app_context():
+        category=find("categories",sort=("_id",ASCENDING))[0]
+        save_product(dict(name="Speaker",sku="A2",price="80",stock=3,category_id=category.id))
     client.post("/api/auth/login",json=dict(email="admin@example.test",password="password123"))
+    empty_query_dashboard=client.get("/dashboard?q=").data.decode()
+    assert "Headphones" in empty_query_dashboard and "Speaker" in empty_query_dashboard
     assert client.get("/api/products?q=head&per_page=1").json["total"]==1
     lowercase_search=client.get("/api/products?q=headphones").json
     assert lowercase_search["total"]==1 and lowercase_search["items"][0]["name"]=="Headphones"

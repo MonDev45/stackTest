@@ -24,6 +24,12 @@
 {% block content %}{% endblock %}</main>
 <script>
 (() => {
+    document.querySelectorAll('.header-search input[name="q"]').forEach(input => {
+        input.addEventListener("input", () => {
+            if (input.value === "") input.form?.requestSubmit();
+        });
+    });
+
     const storageKey = "cart-action-scroll-position";
     try {
         const savedPosition = sessionStorage.getItem(storageKey);
