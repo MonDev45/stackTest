@@ -569,7 +569,8 @@ def register_routes(app):
     @app.get("/orders")
     @login_required
     def orders():
-        result = paginate("orders",{},max(request.args.get("page",1,type=int),1),20,("_id",DESCENDING))
+        filters = {} if g.user.role == "admin" else {"user_id": g.user.id}
+        result = paginate("orders",filters,max(request.args.get("page",1,type=int),1),20,("_id",DESCENDING))
         return render_template("orders.html",title="Order History",result=result)
 
     @app.get("/orders/<int:order_id>")
@@ -721,7 +722,8 @@ def checkout():
 @api.get("/orders")
 @login_required
 def orders():
-    result=paginate("orders",{},max(request.args.get("page",1,type=int),1),20,("_id",DESCENDING))
+    filters={} if g.user.role=="admin" else {"user_id":g.user.id}
+    result=paginate("orders",filters,max(request.args.get("page",1,type=int),1),20,("_id",DESCENDING))
     return jsonify(items=[order_json(o) for o in result.items],pages=result.pages,total=result.total)
 
 
@@ -1098,6 +1100,37 @@ def test_checkout_and_roles(store_app,client):
     assert client.get("/api/orders").json["total"]==1
     with store_app.app_context():
         assert get("products",1).stock==1
+
+
+def test_order_history_is_scoped_to_each_customer(store_app,client):
+    with store_app.app_context():
+        register("Second Customer","second-customer@example.test","password123")
+
+    first_client=client
+    second_client=store_app.test_client()
+    first_client.post("/api/auth/login",json=dict(email="customer@example.test",password="password123"))
+    second_client.post("/api/auth/login",json=dict(email="second-customer@example.test",password="password123"))
+
+    assert first_client.post("/api/cart/1/add").status_code==200
+    first_order=first_client.post("/api/checkout").json["id"]
+    assert second_client.post("/api/cart/1/add").status_code==200
+    second_order=second_client.post("/api/checkout").json["id"]
+
+    first_api=first_client.get("/api/orders").json
+    second_api=second_client.get("/api/orders").json
+    assert first_api["total"]==1 and [o["id"] for o in first_api["items"]]==[first_order]
+    assert second_api["total"]==1 and [o["id"] for o in second_api["items"]]==[second_order]
+
+    first_html=first_client.get("/orders").data.decode()
+    second_html=second_client.get("/orders").data.decode()
+    assert f"Order #{first_order}" in first_html and f"Order #{second_order}" not in first_html
+    assert f"Order #{second_order}" in second_html and f"Order #{first_order}" not in second_html
+
+    admin_client=store_app.test_client()
+    admin_client.post("/api/auth/login",json=dict(email="admin@example.test",password="password123"))
+    assert admin_client.get("/api/orders").json["total"]==2
+    admin_html=admin_client.get("/orders").data.decode()
+    assert f"Order #{first_order}" in admin_html and f"Order #{second_order}" in admin_html
 
 
 def test_catalog_and_admin(client):
