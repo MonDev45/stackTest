@@ -215,7 +215,7 @@ def change_cart(user_id, product_id, action):
         elif action == "decrease" and item and item["quantity"] > 1:
             item["quantity"] -= 1
         elif item:
-            items.clear()
+            items = [i for i in items if i["product_id"] != product_id]
         result = database().carts.update_one(
             {"_id": cart.id, "version": cart.version, "checkout_token": {"$exists": False}},
             {"$set": {"items": items}, "$inc": {"version": 1}})
@@ -1068,6 +1068,21 @@ def test_cart_count_after_decreasing_quantity(client):
     assert response.status_code==200
     assert b'class="cart-badge">1</span>' in response.data
     assert b"1 item(s) in your cart" in response.data
+
+
+def test_decreasing_single_quantity_preserves_other_cart_items(client,store_app):
+    with store_app.app_context():
+        first_product_id=find("products",sort=("_id",ASCENDING))[0].id
+        category=find("categories",sort=("_id",ASCENDING))[0]
+        other_product=save_product(dict(name="Speaker",sku="A2",price="80",stock=3,category_id=category.id))
+
+    client.post("/api/auth/login",json=dict(email="customer@example.test",password="password123"))
+    assert client.post(f"/api/cart/{first_product_id}/add").status_code==200
+    assert client.post(f"/api/cart/{other_product.id}/add").status_code==200
+    assert client.post(f"/api/cart/{other_product.id}/decrease").status_code==200
+
+    cart=client.get("/api/cart").json
+    assert [(item["id"],item["quantity"]) for item in cart["items"]]==[(first_product_id,1)]
 
 
 def test_checkout_and_roles(store_app,client):
