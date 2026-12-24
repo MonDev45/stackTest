@@ -164,7 +164,7 @@ def catalog(query="", category=None, page=1, per_page=12, deals=False, sort="id"
     ordering = [(sort_field, sort_direction)]
     if sort=="price":
         rows=find("products",filters,("_id",ASCENDING))
-        rows.sort(key=lambda product: str(product.price),reverse=direction=="desc")
+        rows.sort(key=lambda product: Decimal(str(product.price)),reverse=direction=="desc")
         start=(page-1)*per_page
         return Page(rows[start:start+per_page],page,per_page,database().products.count_documents(filters))
     if sort_field != "_id":
@@ -1142,6 +1142,9 @@ def test_numeric_sort_images_and_coupon_expiry(client,store_app):
     result=client.get("/api/products?sort=price&direction=asc").json["items"]
     prices=[Decimal(p["price"]) for p in result]
     assert prices==sorted(prices)
+    descending_result=client.get("/api/products?sort=price&direction=desc").json["items"]
+    descending_prices=[Decimal(p["price"]) for p in descending_result]
+    assert descending_prices==sorted(descending_prices,reverse=True)
     assert next(p for p in result if p["sku"]=="K1")["image_url"]=="/static/keyboard.png"
     assert client.post("/api/cart/1/add").status_code==200
     assert client.post("/api/checkout",json=dict(coupon="EXPIRED")).status_code==400
