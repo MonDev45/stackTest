@@ -321,7 +321,7 @@ def place_order(user_id, code="", payment_method="success", idempotency_key=None
                 return_document=ReturnDocument.BEFORE))
             if not product:
                 raise DomainError("A product is unavailable or has insufficient stock.", 409)
-            source = get("products", item.product_id)
+            source = products[item.product_id]
             lines.append(dict(product_id=source.id, name=source.name, price=source.price, quantity=item.quantity))
         subtotal = sum((i["price"]*i["quantity"] for i in lines), Decimal("0.00"))
         coupon = coupon_by_code(code) if code else None
