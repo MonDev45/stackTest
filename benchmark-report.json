@@ -1,15 +1,6 @@
 {
-  "baseline_acceptance": "20/20 passed",
-  "individual_defect_branches": 20,
-  "combined_defects": 18,
-  "combined_exclusions": [
-    {
-      "id": "BUG-012",
-      "reason": "Conflicts with BUG-014: BUG-012 confirms declined checkouts; BUG-014 requires declined checkout to fail."
-    },
-    {
-      "id": "BUG-017",
-      "reason": "Conflicts with BUG-015: BUG-017 requires atomic inventory rejection; BUG-015 deliberately allows overselling."
-    }
-  ]
+  "target_branch": "master",
+  "bugs_injected": 20,
+  "tickets_present": 20,
+  "verification": "Python syntax compilation, ticket JSON, and whitespace checks passed. Pytest could not run because the available Python 3.7 runtime cannot parse the installed pytest package."
 }

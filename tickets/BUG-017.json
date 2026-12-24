@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-017",
+  "title": "Database transaction partially commits during checkout",
+  "description": "A checkout failure after inventory reservation can leave inventory decremented even though no order is created.",
+  "reproduction_steps": "Add two products to the cart, submit checkout with an invalid coupon, then inspect product stock and the cart.",
+  "expected_result": "A failed checkout should roll back all inventory changes and release the cart for another attempt.",
+  "actual_result": "Inventory remains decremented and checkout state remains reserved despite the error.",
+  "severity": "P0",
+  "difficulty": "Expert",
+  "environment": "Flask on port 5010; local MongoDB",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

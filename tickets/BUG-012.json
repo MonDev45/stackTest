@@ -1,0 +1,13 @@
+{
+  "ticket_id": "BUG-012",
+  "title": "Payment failure still creates a confirmed order",
+  "description": "Checkout records an order as paid even when the simulated payment is declined.",
+  "reproduction_steps": "Add a product to the cart and submit checkout with payment set to decline. Inspect the response and order history.",
+  "expected_result": "A declined payment should not create a paid order or reduce available stock.",
+  "actual_result": "A paid order is created and inventory is reduced.",
+  "severity": "P0",
+  "difficulty": "Hard",
+  "environment": "Flask on port 5010; local MongoDB",
+  "error_logs": null,
+  "screenshot_evidence": null
+}

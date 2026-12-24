@@ -309,11 +309,11 @@ def place_order(user_id, code="", payment_method="success", idempotency_key=None
     try:
         if not cart.items:
             raise DomainError("Cart is empty.")
-        if payment_method != "success":
+        declined = payment_method != "success"
+        if declined:
             for item in cart.items:
                 db.products.update_one({"_id":item.product_id,"stock":{"$gte":item.quantity}},
                     {"$inc":{"stock":-item.quantity}})
-            raise DomainError("Simulated payment declined.", 402)
         product_ids = [item.product_id for item in cart.items]
         products = {p.id: p for p in find("products", {"_id": {"$in": product_ids}})}
         lines = []
@@ -321,10 +321,15 @@ def place_order(user_id, code="", payment_method="success", idempotency_key=None
             if item.product_id not in products:
                 raise DomainError("A product is unavailable or has insufficient stock.", 409)
             field = "reservations." + token
-            product = unpack(db.products.find_one_and_update(
-                {"_id": item.product_id},
-                {"$inc": {"stock": -item.quantity}, "$set": {field: item.quantity}},
-                return_document=ReturnDocument.BEFORE))
+            if declined:
+                product = unpack(db.products.find_one_and_update(
+                    {"_id": item.product_id}, {"$set": {field: item.quantity}},
+                    return_document=ReturnDocument.BEFORE))
+            else:
+                product = unpack(db.products.find_one_and_update(
+                    {"_id": item.product_id},
+                    {"$inc": {"stock": -item.quantity}, "$set": {field: item.quantity}},
+                    return_document=ReturnDocument.BEFORE))
             if not product:
                 raise DomainError("A product is unavailable or has insufficient stock.", 409)
             source = get("products", item.product_id)
@@ -339,6 +344,10 @@ def place_order(user_id, code="", payment_method="success", idempotency_key=None
             total=total, coupon_code=coupon.code if coupon else None, status="paid", items=lines,
             payment=dict(reference=uuid4().hex, amount=total, status="succeeded", transactions=[]),
             checkout_token=token, idempotency_key=idempotency_key))
+    except DomainError as error:
+        if error.status != 409:
+            recover_checkout(cart.id, token)
+        raise
     except Exception:
         recover_checkout(cart.id, token)
         raise
