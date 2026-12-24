@@ -294,7 +294,7 @@ def place_order(user_id, code="", payment_method="success", idempotency_key=None
             return prior
     token = uuid4().hex
     cart = unpack(db.carts.find_one_and_update(
-        {"user_id": user_id},
+        {"user_id": user_id, "checkout_token": {"$exists": False}},
         {"$set": {"checkout_token": token, "checkout_started": now()}},
         return_document=ReturnDocument.AFTER))
     if not cart:
@@ -706,7 +706,7 @@ def cart_change(product_id,action):
 @login_required
 def checkout():
     d=body()
-    key=None
+    key=d.get("idempotency_key")
     return jsonify(order_json(place_order(g.user.id,str(d.get("coupon","")),
         str(d.get("payment","success")),key))),201
 
@@ -1149,6 +1149,31 @@ def test_numeric_sort_images_and_coupon_expiry(client,store_app):
     assert client.post("/api/checkout",json=dict(coupon="EXPIRED")).status_code==400
     with store_app.app_context():
         assert get("products",1).stock==3
+
+
+def test_concurrent_checkout_submissions_reserve_inventory_once(store_app):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    client = store_app.test_client()
+    client.post("/api/auth/login", json=dict(email="customer@example.test", password="password123"))
+    client.post("/api/cart/1/add")
+    barrier = Barrier(2)
+
+    def submit_checkout():
+        with store_app.test_client() as concurrent_client:
+            concurrent_client.post("/api/auth/login", json=dict(email="customer@example.test", password="password123"))
+            barrier.wait()
+            return concurrent_client.post("/api/checkout", json={})
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        responses = list(executor.map(lambda _: submit_checkout(), range(2)))
+
+    assert sum(response.status_code == 201 for response in responses) == 1
+    with store_app.app_context():
+        customer = user_by_email("customer@example.test")
+        assert database().orders.count_documents({"user_id": customer.id}) == 1
+        assert get("products", 1).stock == 2
 
 
 def test_checkout_idempotency_webhook_and_partial_refund(client,store_app):
