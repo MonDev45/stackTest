@@ -27,7 +27,7 @@
 <form class="filters" id="categories" method="get">
 <label>Category <select name="category"><option value="">All categories</option>
 {% for c in categories %}<option value="{{ c.id }}" {% if category == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
-<input name="q" value="{{ q }}" placeholder="Search products">
+<input name="q" value="{{ q }}" placeholder="Search products" oninput="if (this.value === '') this.form.requestSubmit()">
 <label>Sort <select name="sort"><option value="id" {% if sort == 'id' %}selected{% endif %}>Featured</option>
 <option value="name" {% if sort == 'name' %}selected{% endif %}>Name</option>
 <option value="price" {% if sort == 'price' %}selected{% endif %}>Price</option>
