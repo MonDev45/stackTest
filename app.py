@@ -154,7 +154,7 @@ def catalog(query="", category=None, page=1, per_page=12, deals=False, sort="id"
     if query:
         import re
         pattern = re.escape(query)
-        filters["$or"] = [{"name": {"$regex": pattern, "$options": "s"}}, {"sku": {"$regex": pattern, "$options": "s"}}]
+        filters["$or"] = [{"name": {"$regex": pattern, "$options": "is"}}, {"sku": {"$regex": pattern, "$options": "is"}}]
     if category:
         filters["category_id"] = category
     if deals:
@@ -1127,6 +1127,8 @@ def test_order_history_is_scoped_to_each_customer(store_app,client):
 def test_catalog_and_admin(client):
     client.post("/api/auth/login",json=dict(email="admin@example.test",password="password123"))
     assert client.get("/api/products?q=head&per_page=1").json["total"]==1
+    lowercase_search=client.get("/api/products?q=headphones").json
+    assert lowercase_search["total"]==1 and lowercase_search["items"][0]["name"]=="Headphones"
     assert client.get("/admin").status_code==200
     assert client.post("/api/admin/categories",json=dict(name="Computing")).status_code==201
 
