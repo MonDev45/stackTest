@@ -31,6 +31,7 @@ from pymongo.errors import PyMongoError, DuplicateKeyError
 from bson.decimal128 import Decimal128
 from werkzeug.security import generate_password_hash, check_password_hash
 import click
+from pymongo import monitoring
 
 csrf = CSRFProtect()
 
@@ -95,7 +96,7 @@ def get(collection, ident):
 def find(collection, query=None, sort=None, skip=0, limit=0):
     cursor = database()[collection].find(query or {})
     if sort:
-        cursor = cursor.sort(*sort)
+        cursor = cursor.sort(sort) if isinstance(sort,list) else cursor.sort(*sort)
     if skip:
         cursor = cursor.skip(skip)
     if limit:
@@ -114,6 +115,9 @@ def initialize_indexes():
     db.orders.create_index([("user_id", ASCENDING), ("_id", DESCENDING)])
     db.orders.create_index("created_at")
     db.orders.create_index("checkout_token", unique=True, sparse=True)
+    db.orders.create_index([("user_id", ASCENDING), ("idempotency_key", ASCENDING)],
+                           unique=True, partialFilterExpression={"idempotency_key": {"$type": "string"}})
+    db.webhook_events.create_index("event_id", unique=True)
 
 
 class Page:
@@ -133,11 +137,20 @@ def user_by_email(email):
     return unpack(database().users.find_one({"email": email}))
 
 
+def coupon_by_code(code):
+    if not code:
+        return None
+    query = {"code": code.strip().upper(), "active": True,
+             "$or": [{"expires_at": None}, {"expires_at": {"$exists": False}},
+                     {"expires_at": {"$gt": now()}}]}
+    return unpack(database().coupons.find_one(query))
+
+
 def cart_for(user_id):
     return unpack(database().carts.find_one({"user_id": user_id}))
 
 
-def catalog(query="", category=None, page=1, per_page=12, deals=False):
+def catalog(query="", category=None, page=1, per_page=12, deals=False, sort="id", direction="asc"):
     filters = {"active": True}
     if query:
         import re
@@ -147,7 +160,12 @@ def catalog(query="", category=None, page=1, per_page=12, deals=False):
         filters["category_id"] = category
     if deals:
         filters["$expr"] = {"$gt": ["$old_price", "$price"]}
-    return paginate("products", filters, page, per_page, ("_id", ASCENDING))
+    sort_field = {"name": "name", "price": "price", "stock": "stock"}.get(sort, "_id")
+    sort_direction = DESCENDING if direction == "desc" else ASCENDING
+    ordering = [(sort_field, sort_direction)]
+    if sort_field != "_id":
+        ordering.append(("_id", ASCENDING))
+    return paginate("products", filters, page, per_page, ordering)
 
 
 def register(name, email, password):
@@ -202,6 +220,23 @@ def change_cart(user_id, product_id, action):
     raise DomainError("Cart changed. Please try again.", 409)
 
 
+_price_cache = {}
+_price_cache_lock = Lock()
+
+
+def cached_price(product):
+    stamp = time.monotonic()
+    with _price_cache_lock:
+        entry = _price_cache.get(product.id)
+        if entry and entry[0] > stamp:
+            return entry[1]
+        _price_cache[product.id] = (stamp + 30, product.price)
+        if len(_price_cache) > 1000:
+            for key in list(_price_cache)[:len(_price_cache)-800]:
+                _price_cache.pop(key, None)
+        return product.price
+
+
 def cart_summary(cart, code=""):
     items = []
     if not cart:
@@ -210,10 +245,11 @@ def cart_summary(cart, code=""):
         p = get("products", item.product_id)
         if not p:
             raise DomainError("Product not found.", 404)
-        items.append(dict(id=p.id, name=p.name, icon=p.icon, price=p.price,
-                          quantity=item.quantity, subtotal=p.price * item.quantity))
+        price = cached_price(p)
+        items.append(dict(id=p.id, name=p.name, icon=p.icon, price=price,
+                          quantity=item.quantity, subtotal=price * item.quantity))
     subtotal = sum((i["subtotal"] for i in items), Decimal("0.00"))
-    coupon = unpack(database().coupons.find_one({"code": code.strip().upper(), "active": True})) if code else None
+    coupon = coupon_by_code(code) if code else None
     if code and not coupon:
         raise DomainError("Invalid or inactive coupon.")
     discount = (subtotal * Decimal(coupon.percent) / 100).quantize(Decimal(".01"), rounding=ROUND_HALF_UP) if coupon else Decimal("0.00")
@@ -243,23 +279,37 @@ def recover_stale_checkouts():
         recover_checkout(cart["_id"], cart["checkout_token"])
 
 
-def place_order(user_id, code="", payment_method="success"):
+def place_order(user_id, code="", payment_method="success", idempotency_key=None):
+    initialize_indexes()
     db = database()
     recover_stale_checkouts()
+    if idempotency_key:
+        idempotency_key = str(idempotency_key).strip()[:128]
+        prior = unpack(db.orders.find_one({"user_id": user_id, "idempotency_key": idempotency_key}))
+        if prior:
+            return prior
     token = uuid4().hex
     cart = unpack(db.carts.find_one_and_update(
         {"user_id": user_id, "checkout_token": {"$exists": False}},
         {"$set": {"checkout_token": token, "checkout_started": now()}},
         return_document=ReturnDocument.AFTER))
     if not cart:
+        if idempotency_key:
+            prior = unpack(db.orders.find_one({"user_id": user_id, "idempotency_key": idempotency_key}))
+            if prior:
+                return prior
         raise DomainError("Checkout is already in progress or cart is missing.", 409)
     try:
         if not cart.items:
             raise DomainError("Cart is empty.")
         if payment_method != "success":
             raise DomainError("Simulated payment declined.", 402)
+        product_ids = [item.product_id for item in cart.items]
+        products = {p.id: p for p in find("products", {"_id": {"$in": product_ids}})}
         lines = []
         for item in sorted(cart.items, key=lambda i: i.product_id):
+            if item.product_id not in products:
+                raise DomainError("A product is unavailable or has insufficient stock.", 409)
             field = "reservations." + token
             product = unpack(db.products.find_one_and_update(
                 {"_id": item.product_id, "active": True, "stock": {"$gte": item.quantity}},
@@ -267,16 +317,18 @@ def place_order(user_id, code="", payment_method="success"):
                 return_document=ReturnDocument.BEFORE))
             if not product:
                 raise DomainError("A product is unavailable or has insufficient stock.", 409)
-            lines.append(dict(product_id=product.id, name=product.name, price=product.price, quantity=item.quantity))
+            source = products[item.product_id]
+            lines.append(dict(product_id=source.id, name=source.name, price=source.price, quantity=item.quantity))
         subtotal = sum((i["price"]*i["quantity"] for i in lines), Decimal("0.00"))
-        coupon = unpack(db.coupons.find_one({"code": code.strip().upper(), "active": True})) if code else None
+        coupon = coupon_by_code(code) if code else None
         if code and not coupon:
             raise DomainError("Invalid or inactive coupon.")
         discount = (subtotal * Decimal(coupon.percent) / 100).quantize(Decimal(".01"), rounding=ROUND_HALF_UP) if coupon else Decimal("0.00")
         total = subtotal - discount
         order = insert("orders", dict(user_id=user_id, created_at=now(), subtotal=subtotal, discount=discount,
             total=total, coupon_code=coupon.code if coupon else None, status="paid", items=lines,
-            payment=dict(reference=uuid4().hex, amount=total, status="succeeded"), checkout_token=token))
+            payment=dict(reference=uuid4().hex, amount=total, status="succeeded", transactions=[]),
+            checkout_token=token, idempotency_key=idempotency_key))
     except Exception:
         recover_checkout(cart.id, token)
         raise
@@ -286,7 +338,7 @@ def place_order(user_id, code="", payment_method="success"):
 
 def revenue():
     rows = find("orders", {"status": "paid"})
-    return len(rows), sum((o.total for o in rows), Decimal("0.00"))
+    return len(rows), sum((o.total-getattr(o,"refunded_total",Decimal("0.00")) for o in rows), Decimal("0.00"))
 
 
 def revenue_by_day():
@@ -306,16 +358,22 @@ def save_product(data, product=None):
         old = Decimal(str(data["old_price"])) if data.get("old_price") else None
         if not name or len(name)>160 or not sku or len(sku)>64 or not price.is_finite() or price<0 or price>9999999999 or stock<0 or (old is not None and (not old.is_finite() or old<price)):
             raise ValueError
+        image_url=str(data.get("image_url") or "").strip()
+        if image_url and not image_url.startswith(("/static/","https://","http://")):
+            raise ValueError
         if not get("categories", category_id):
             raise ValueError
     except (KeyError, ValueError, ArithmeticError, TypeError):
         raise DomainError("Invalid product fields.")
     fields = dict(name=name, sku=sku, price=price, stock=stock, category_id=category_id, old_price=old,
                   description=str(data.get("description", ""))[:5000], icon=str(data.get("icon") or "📦")[:24],
+                  image_url=image_url[:1000],
                   highlight=str(data.get("highlight") or "")[:30], active=str(data.get("active", "true")).lower() in ("true","1","on"))
     try:
         if product:
             database().products.update_one({"_id": product.id}, {"$set": encode(fields)})
+            with _price_cache_lock:
+                _price_cache.pop(product.id, None)
             return get("products", product.id)
         return insert("products", fields)
     except DuplicateKeyError:
@@ -343,7 +401,14 @@ def save_coupon(data, coupon=None):
         raise DomainError("Invalid coupon percentage.")
     if not code or len(code)>40 or not 1<=percent<=100:
         raise DomainError("Invalid coupon.")
-    fields = dict(code=code, percent=percent, active=str(data.get("active", "true")).lower() in ("true","1","on"))
+    try:
+        expires = datetime.fromisoformat(str(data.get("expires_at"))) if data.get("expires_at") else None
+        if expires and expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
+    except ValueError:
+        raise DomainError("Invalid coupon expiration date.")
+    fields = dict(code=code, percent=percent, active=str(data.get("active", "true")).lower() in ("true","1","on"),
+                  expires_at=expires)
     try:
         if coupon:
             database().coupons.update_one({"_id": coupon.id}, {"$set": fields})
@@ -444,9 +509,12 @@ def register_routes(app):
         deals = request.args.get("deals") == "1"
         cart = cart_for(g.user.id)
         cart_quantities = {item.product_id: item.quantity for item in cart.items} if cart else {}
+        sort=request.args.get("sort","id")
+        direction=request.args.get("direction","asc")
         return render_template("dashboard.html", title="Dashboard", name=g.user.name,
-            result=catalog(q,category,page,deals=deals), categories=find("categories",sort=("name",ASCENDING)),
-            q=q, category=category, deals=deals, cart_quantities=cart_quantities)
+            result=catalog(q,category,page,deals=deals,sort=sort,direction=direction),
+            categories=find("categories",sort=("name",ASCENDING)),q=q,category=category,deals=deals,
+            cart_quantities=cart_quantities,sort=sort,direction=direction)
 
     @app.post("/cart/<action>/<int:product_id>")
     @login_required
@@ -474,12 +542,14 @@ def register_routes(app):
     @app.get("/cart")
     @login_required
     def view_cart():
-        return render_template("cart.html",title="Shopping Cart",**cart_summary(cart_for(g.user.id)))
+        return render_template("cart.html",title="Shopping Cart",checkout_key=uuid4().hex,
+                               **cart_summary(cart_for(g.user.id)))
 
     @app.post("/checkout")
     @login_required
     def checkout():
-        order = place_order(g.user.id,request.form.get("coupon",""),request.form.get("payment","success"))
+        order = place_order(g.user.id,request.form.get("coupon",""),request.form.get("payment","success"),
+                            request.form.get("idempotency_key"))
         return render_template("checkout.html",title="Order Confirmation",total=order.total,order=order)
 
     @app.get("/orders")
@@ -547,12 +617,13 @@ def body():
 def product_json(p):
     return dict(id=p.id,sku=p.sku,name=p.name,description=p.description,category_id=p.category_id,
         price=str(p.price),old_price=str(p.old_price) if p.old_price is not None else None,
-        stock=p.stock,icon=p.icon,highlight=p.highlight,active=p.active)
+        stock=p.stock,icon=p.icon,highlight=p.highlight,active=p.active,image_url=getattr(p,"image_url","") or "")
 
 
 def order_json(o):
     return dict(id=o.id,created_at=o.created_at.isoformat(),status=o.status,subtotal=str(o.subtotal),
         discount=str(o.discount),total=str(o.total),coupon=o.coupon_code,payment=o.payment.status,
+        refunded_total=str(getattr(o,"refunded_total",Decimal("0.00"))),
         items=[dict(product_id=i.product_id,name=i.name,price=str(i.price),quantity=i.quantity) for i in o.items])
 
 
@@ -593,7 +664,8 @@ def categories():
 def products():
     page=max(request.args.get("page",1,type=int),1)
     size=min(max(request.args.get("per_page",12,type=int),1),100)
-    result=catalog(request.args.get("q","")[:100],request.args.get("category",type=int),page,size,request.args.get("deals")=="1")
+    result=catalog(request.args.get("q","")[:100],request.args.get("category",type=int),page,size,
+                   request.args.get("deals")=="1",request.args.get("sort","id"),request.args.get("direction","asc"))
     return jsonify(items=[product_json(p) for p in result.items],page=page,pages=result.pages,total=result.total)
 
 
@@ -627,7 +699,9 @@ def cart_change(product_id,action):
 @login_required
 def checkout():
     d=body()
-    return jsonify(order_json(place_order(g.user.id,str(d.get("coupon","")),str(d.get("payment","success"))))),201
+    key=request.headers.get("Idempotency-Key") or d.get("idempotency_key")
+    return jsonify(order_json(place_order(g.user.id,str(d.get("coupon","")),
+        str(d.get("payment","success")),key))),201
 
 
 @api.get("/orders")
@@ -644,6 +718,75 @@ def order_detail(order_id):
     if not o or (o.user_id!=g.user.id and g.user.role!="admin"):
         raise DomainError("Order not found.",404)
     return jsonify(order_json(o))
+
+
+@api.post("/payments/webhook")
+def payment_webhook():
+    initialize_indexes()
+    import hashlib
+    import hmac
+    secret=os.environ.get("PAYMENT_WEBHOOK_SECRET","local-mock-payment-secret").encode()
+    signature=request.headers.get("X-Mock-Signature","")
+    expected=hmac.new(secret,request.get_data(),hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(signature,expected):
+        raise DomainError("Invalid payment signature.",401)
+    event=body()
+    event_id=str(event.get("event_id","")).strip()
+    transaction_id=str(event.get("transaction_id","")).strip()
+    status=str(event.get("status","")).lower()
+    if not event_id or len(event_id)>128 or not transaction_id or len(transaction_id)>128 or status not in ("succeeded","failed"):
+        raise DomainError("Invalid payment event.")
+    db=database()
+    if db.webhook_events.find_one({"event_id":event_id}):
+        return jsonify(ok=True,duplicate=True)
+    order=get("orders",event.get("order_id"))
+    if not order:
+        raise DomainError("Order not found.",404)
+    if status=="succeeded":
+        result=db.orders.update_one({"_id":order.id,"payment.transactions.id":{"$ne":transaction_id}},
+            {"$push":{"payment.transactions":{"id":transaction_id,"event_id":event_id,"status":status,"received_at":now()}}})
+        db.orders.update_one({"_id":order.id},{"$set":{"payment.status":"succeeded"}})
+    else:
+        result=db.orders.update_one({"_id":order.id,"status":"paid"},
+            {"$set":{"status":"payment_failed","payment.status":"failed"},
+             "$push":{"payment.transactions":{"id":transaction_id,"event_id":event_id,"status":status,"received_at":now()}}})
+        if result.modified_count:
+            for item in order.items:
+                db.products.update_one({"_id":item.product_id},{"$inc":{"stock":item.quantity}})
+    try:
+        db.webhook_events.insert_one({"event_id":event_id,"order_id":order.id,
+            "transaction_id":transaction_id,"status":status,"received_at":now()})
+    except DuplicateKeyError:
+        return jsonify(ok=True,duplicate=True)
+    return jsonify(ok=True,duplicate=False)
+
+
+@api.post("/orders/<int:order_id>/refunds")
+@admin_required
+def refund_order(order_id):
+    initialize_indexes()
+    order=get("orders",order_id)
+    if not order:
+        raise DomainError("Order not found.",404)
+    payload=body()
+    try:
+        amount=Decimal(str(payload.get("amount","")))
+    except Exception:
+        raise DomainError("Invalid refund amount.")
+    refunded=getattr(order,"refunded_total",Decimal("0.00"))
+    if not amount.is_finite() or amount<=0 or amount>order.total-refunded:
+        raise DomainError("Refund amount exceeds the remaining order balance.")
+    version=getattr(order,"refund_version",0)
+    version_filter={"refund_version":version} if version else {
+        "$or":[{"refund_version":0},{"refund_version":{"$exists":False}}]}
+    result=database().orders.update_one({"_id":order_id,**version_filter},
+        {"$inc":{"refund_version":1},"$set":{"refunded_total":encode(refunded+amount),
+        "status":"refunded" if refunded+amount==order.total else "partially_refunded"},
+        "$push":{"refunds":{"id":uuid4().hex,"amount":encode(amount),"created_at":now()}}})
+    if not result.modified_count:
+        raise DomainError("Order changed during refund. Reload and retry.",409)
+    updated=get("orders",order_id)
+    return jsonify(id=order_id,refunded_total=str(updated.refunded_total),remaining=str(order.total-updated.refunded_total)),201
 
 
 @api.post("/admin/products")
@@ -701,7 +844,7 @@ def analytics():
     count,total=revenue()
     return jsonify(paid_orders=count,revenue=str(total),daily=[dict(day=str(d),orders=n,revenue=str(v)) for d,n,v in revenue_by_day()])
 
-EXTRA_TEMPLATES = {'admin.html': '{% extends "base.html" %}{% block content %}<h1>Store Administration</h1>\n<div class="summary"><h2>Revenue analytics</h2><p>Paid orders: <strong>{{ count }}</strong></p><p>Revenue: <strong>₹{{ "{:,.2f}".format(total) }}</strong></p><details><summary>Last 30 days</summary>{% for day, n, amount in daily %}<p>{{ day }} · {{ n }} orders · ₹{{ amount }}</p>{% else %}<p>No recent orders.</p>{% endfor %}</details></div>\n<div class="summary"><h2>Products</h2><details><summary>Add product</summary>\n<form method="post" action="{{ url_for(\'admin_product\') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">\n{% for field in [\'name\',\'sku\',\'price\',\'old_price\',\'stock\',\'description\',\'icon\',\'highlight\'] %}<label>{{ field|replace(\'_\',\' \')|title }}<input name="{{ field }}" {% if field in [\'name\',\'sku\',\'price\',\'stock\'] %}required{% endif %}></label>{% endfor %}\n<label>Category<select name="category_id">{% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label><button>Create Product</button></form></details>\n{% for p in products.items %}<p><a href="{{ url_for(\'edit_product\', product_id=p.id) }}">{{ p.name }}</a> · {{ p.sku }} · Stock {{ p.stock }} · {{ \'Active\' if p.active else \'Inactive\' }}</p>{% endfor %}\n<div class="pagination">{% if products.has_prev %}<a href="?page={{ products.prev_num }}">Previous</a>{% endif %} Page {{ products.page }} {% if products.has_next %}<a href="?page={{ products.next_num }}">Next</a>{% endif %}</div></div>\n<div class="summary"><h2>Categories</h2>{% for c in categories %}<span>{{ c.name }} · </span>{% endfor %}\n<form method="post" action="{{ url_for(\'admin_category\') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Name<input name="name" required></label><button>Add Category</button></form></div>\n<div class="summary"><h2>Coupons</h2>{% for c in coupons %}<p>{{ c.code }} · {{ c.percent }}% · {{ \'Active\' if c.active else \'Inactive\' }}</p>{% endfor %}\n<form method="post" action="{{ url_for(\'admin_coupon\') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Code<input name="code" required></label><label>Percent<input name="percent" type="number" min="1" max="100" required></label><button>Add Coupon</button></form></div>\n{% endblock %}', 'orders.html': '{% extends "base.html" %}{% block content %}<h1>Order History</h1><div class="summary">\n{% for o in result.items %}<p><a href="{{ url_for(\'order_detail\', order_id=o.id) }}">Order #{{ o.id }}</a> · {{ o.created_at.date() }} · ₹{{ "{:,.2f}".format(o.total) }} · {{ o.status }}</p>\n{% else %}<p>No orders yet.</p>{% endfor %}</div>\n<div class="pagination">{% if result.has_prev %}<a href="?page={{ result.prev_num }}">← Previous</a>{% endif %} Page {{ result.page }} {% if result.has_next %}<a href="?page={{ result.next_num }}">Next →</a>{% endif %}</div>{% endblock %}', 'product_form.html': '{% extends "base.html" %}{% block content %}<h1>{{ \'Edit Product\' if product else \'New Product\' }}</h1>\n<div class="summary"><form method="post" action="{{ url_for(\'edit_product\', product_id=product.id) if product else url_for(\'admin_product\') }}">\n<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">\n{% for field in [\'name\',\'sku\',\'price\',\'old_price\',\'stock\',\'description\',\'icon\',\'highlight\'] %}\n<label>{{ field|replace(\'_\',\' \')|title }}<input name="{{ field }}" value="{{ (product|attr(field)) if product and (product|attr(field)) is not none else \'\' }}" {% if field in [\'name\',\'sku\',\'price\',\'stock\'] %}required{% endif %}></label>\n{% endfor %}\n<label>Category<select name="category_id">{% for c in categories %}<option value="{{ c.id }}" {% if product and product.category_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>\n<label>Active<select name="active"><option value="true">Yes</option><option value="false" {% if product and not product.active %}selected{% endif %}>No</option></select></label>\n<button>Save Product</button></form></div>{% endblock %}', 'order_detail.html': '{% extends "base.html" %}{% block content %}<h1>Order #{{ order.id }}</h1><div class="summary">\n<p>{{ order.created_at }} · {{ order.status }}</p>{% for i in order.items %}<p>{{ i.name }} × {{ i.quantity }} · ₹{{ "{:,.2f}".format(i.price * i.quantity) }}</p>{% endfor %}\n<p>Subtotal ₹{{ order.subtotal }} · Discount ₹{{ order.discount }}</p><h2>Total ₹{{ order.total }}</h2>\n<p>Payment: {{ order.payment.status if order.payment else \'none\' }}</p></div><a href="{{ url_for(\'orders\') }}">Order history</a>{% endblock %}', 'error.html': '{% extends "base.html" %}{% block content %}<div class="empty-cart"><h1>Request error</h1><p>{{ message }}</p><a href="{{ url_for(\'dashboard\') if current_user else url_for(\'login\') }}">Return to store</a></div>{% endblock %}'}
+EXTRA_TEMPLATES = {'admin.html': '{% extends "base.html" %}{% block content %}<h1>Store Administration</h1>\n<div class="summary"><h2>Revenue analytics</h2><p>Paid orders: <strong>{{ count }}</strong></p><p>Revenue: <strong>₹{{ "{:,.2f}".format(total) }}</strong></p><details><summary>Last 30 days</summary>{% for day, n, amount in daily %}<p>{{ day }} · {{ n }} orders · ₹{{ amount }}</p>{% else %}<p>No recent orders.</p>{% endfor %}</details></div>\n<div class="summary"><h2>Products</h2><details><summary>Add product</summary>\n<form method="post" action="{{ url_for(\'admin_product\') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">\n{% for field in [\'name\',\'sku\',\'price\',\'old_price\',\'stock\',\'description\',\'icon\',\'highlight\',\'image_url\'] %}<label>{{ field|replace(\'_\',\' \')|title }}<input name="{{ field }}" {% if field in [\'name\',\'sku\',\'price\',\'stock\'] %}required{% endif %}></label>{% endfor %}\n<label>Category<select name="category_id">{% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label><button>Create Product</button></form></details>\n{% for p in products.items %}<p><a href="{{ url_for(\'edit_product\', product_id=p.id) }}">{{ p.name }}</a> · {{ p.sku }} · Stock {{ p.stock }} · {{ \'Active\' if p.active else \'Inactive\' }}</p>{% endfor %}\n<div class="pagination">{% if products.has_prev %}<a href="?page={{ products.prev_num }}">Previous</a>{% endif %} Page {{ products.page }} {% if products.has_next %}<a href="?page={{ products.next_num }}">Next</a>{% endif %}</div></div>\n<div class="summary"><h2>Categories</h2>{% for c in categories %}<span>{{ c.name }} · </span>{% endfor %}\n<form method="post" action="{{ url_for(\'admin_category\') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Name<input name="name" required></label><button>Add Category</button></form></div>\n<div class="summary"><h2>Coupons</h2>{% for c in coupons %}<p>{{ c.code }} · {{ c.percent }}% · {{ \'Active\' if c.active else \'Inactive\' }}</p>{% endfor %}\n<form method="post" action="{{ url_for(\'admin_coupon\') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Code<input name="code" required></label><label>Percent<input name="percent" type="number" min="1" max="100" required></label><label>Expires at (optional)<input name="expires_at" type="datetime-local"></label><button>Add Coupon</button></form></div>\n{% endblock %}', 'orders.html': '{% extends "base.html" %}{% block content %}<h1>Order History</h1><div class="summary">\n{% for o in result.items %}<p><a href="{{ url_for(\'order_detail\', order_id=o.id) }}">Order #{{ o.id }}</a> · {{ o.created_at.date() }} · ₹{{ "{:,.2f}".format(o.total) }} · {{ o.status }}</p>\n{% else %}<p>No orders yet.</p>{% endfor %}</div>\n<div class="pagination">{% if result.has_prev %}<a href="?page={{ result.prev_num }}">← Previous</a>{% endif %} Page {{ result.page }} {% if result.has_next %}<a href="?page={{ result.next_num }}">Next →</a>{% endif %}</div>{% endblock %}', 'product_form.html': '{% extends "base.html" %}{% block content %}<h1>{{ \'Edit Product\' if product else \'New Product\' }}</h1>\n<div class="summary"><form method="post" action="{{ url_for(\'edit_product\', product_id=product.id) if product else url_for(\'admin_product\') }}">\n<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">\n{% for field in [\'name\',\'sku\',\'price\',\'old_price\',\'stock\',\'description\',\'icon\',\'highlight\',\'image_url\'] %}\n<label>{{ field|replace(\'_\',\' \')|title }}<input name="{{ field }}" value="{{ (product|attr(field)) if product and (product|attr(field)) is not none else \'\' }}" {% if field in [\'name\',\'sku\',\'price\',\'stock\'] %}required{% endif %}></label>\n{% endfor %}\n<label>Category<select name="category_id">{% for c in categories %}<option value="{{ c.id }}" {% if product and product.category_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>\n<label>Active<select name="active"><option value="true">Yes</option><option value="false" {% if product and not product.active %}selected{% endif %}>No</option></select></label>\n<button>Save Product</button></form></div>{% endblock %}', 'order_detail.html': '{% extends "base.html" %}{% block content %}<h1>Order #{{ order.id }}</h1><div class="summary">\n<p>{{ order.created_at }} · {{ order.status }}</p>{% for i in order.items %}<p>{{ i.name }} × {{ i.quantity }} · ₹{{ "{:,.2f}".format(i.price * i.quantity) }}</p>{% endfor %}\n<p>Subtotal ₹{{ order.subtotal }} · Discount ₹{{ order.discount }}</p><h2>Total ₹{{ order.total }}</h2>\n<p>Payment: {{ order.payment.status if order.payment else \'none\' }}</p></div><a href="{{ url_for(\'orders\') }}">Order history</a>{% endblock %}', 'error.html': '{% extends "base.html" %}{% block content %}<div class="empty-cart"><h1>Request error</h1><p>{{ message }}</p><a href="{{ url_for(\'dashboard\') if current_user else url_for(\'login\') }}">Return to store</a></div>{% endblock %}'}
 COMPOSE_CONFIG = 'services:\n  db:\n    image: mongo:7\n    volumes:\n      - mongo_data:/data/db\n    healthcheck:\n      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1})"]\n      interval: 3s\n      timeout: 3s\n      retries: 20\n  web:\n    image: python:3.12-slim\n    working_dir: /app\n    volumes:\n      - .:/app\n    ports:\n      - "5010:5010"\n    environment:\n      MONGO_URI: mongodb://db:27017/techstore\n      SECRET_KEY: ${SECRET_KEY:-local-compose-demo-change-me}\n    depends_on:\n      db:\n        condition: service_healthy\n    command: sh -c "pip install -r requirements.txt && flask --app app db-upgrade && exec gunicorn --bind 0.0.0.0:5010 --workers 2 --access-logfile - app:app"\nvolumes:\n  mongo_data:\n'
 
 def reserve_ids(collection, count):
@@ -761,7 +904,10 @@ def create_app(config=None):
     if config:
         app.config.update(config)
     uri=app.config["MONGO_URI"]
-    client=MongoClient(uri,serverSelectionTimeoutMS=3000,tz_aware=True)
+    client=MongoClient(uri,serverSelectionTimeoutMS=3000,tz_aware=True,
+                       event_listeners=app.config.get("MONGO_EVENT_LISTENERS",[]))
+    if app.config.get("MONGO_EVENT_LISTENERS"):
+        app.extensions["mongo_query_listener"]=app.config["MONGO_EVENT_LISTENERS"][0]
     from pymongo.uri_parser import parse_uri
     dbname=app.config.get("MONGO_DB") or parse_uri(uri).get("database") or "techstore"
     app.extensions["techstore_mongo"]=client[dbname]
@@ -844,6 +990,20 @@ app=create_app()
 import pytest
 
 
+class QueryCounter(monitoring.CommandListener):
+    def __init__(self):
+        self.commands=[]
+
+    def started(self,event):
+        self.commands.append((event.command_name,event.command))
+
+    def succeeded(self,event):
+        pass
+
+    def failed(self,event):
+        pass
+
+
 @pytest.fixture
 def store_app():
     uri=os.environ.get("MONGO_TEST_URI","mongodb://localhost:27017")
@@ -854,7 +1014,10 @@ def store_app():
         probe.close()
         pytest.skip("Local MongoDB is unavailable")
     name="techstore_test_"+uuid4().hex
-    application=create_app({"TESTING":True,"SECRET_KEY":"test-secret","MONGO_URI":uri,"MONGO_DB":name,"WTF_CSRF_ENABLED":False})
+    counter=QueryCounter()
+    application=create_app({"TESTING":True,"SECRET_KEY":"test-secret","MONGO_URI":uri,"MONGO_DB":name,
+                            "WTF_CSRF_ENABLED":False,"MONGO_EVENT_LISTENERS":[counter]})
+    application.extensions["query_counter"]=counter
     with application.app_context():
         initialize_indexes()
         register("Test User","customer@example.test","password123")
@@ -901,6 +1064,67 @@ def test_catalog_and_admin(client):
     assert client.get("/api/products?q=head&per_page=1").json["total"]==1
     assert client.get("/admin").status_code==200
     assert client.post("/api/admin/categories",json=dict(name="Computing")).status_code==201
+
+
+def test_numeric_sort_images_and_coupon_expiry(client,store_app):
+    with store_app.app_context():
+        category=find("categories",sort=("_id",ASCENDING))[0]
+        save_product(dict(name="Keyboard",sku="K1",price="9",stock=2,category_id=category.id,
+                          image_url="/static/keyboard.png"))
+        save_product(dict(name="Monitor",sku="M1",price="1000",stock=2,category_id=category.id))
+        save_coupon(dict(code="EXPIRED",percent=50,expires_at=(now()-timedelta(days=1)).isoformat()))
+    client.post("/api/auth/login",json=dict(email="customer@example.test",password="password123"))
+    result=client.get("/api/products?sort=price&direction=asc").json["items"]
+    prices=[Decimal(p["price"]) for p in result]
+    assert prices==sorted(prices)
+    assert next(p for p in result if p["sku"]=="K1")["image_url"]=="/static/keyboard.png"
+    assert client.post("/api/cart/1/add").status_code==200
+    assert client.post("/api/checkout",json=dict(coupon="EXPIRED")).status_code==400
+    with store_app.app_context():
+        assert get("products",1).stock==3
+
+
+def test_checkout_idempotency_webhook_and_partial_refund(client,store_app):
+    client.post("/api/auth/login",json=dict(email="customer@example.test",password="password123"))
+    client.post("/api/cart/1/add")
+    key="checkout-retry-1"
+    first=client.post("/api/checkout",json=dict(coupon="SAVE10",idempotency_key=key))
+    second=client.post("/api/checkout",json=dict(coupon="SAVE10",idempotency_key=key))
+    assert first.status_code==second.status_code==201
+    assert first.json["id"]==second.json["id"]
+    payload=dict(event_id="event-1",transaction_id="txn-1",order_id=first.json["id"],status="succeeded")
+    import hashlib,hmac
+    raw=json.dumps(payload,separators=(",",":")).encode()
+    signature=hmac.new(b"local-mock-payment-secret",raw,hashlib.sha256).hexdigest()
+    headers={"X-Mock-Signature":signature}
+    assert client.post("/api/payments/webhook",data=raw,headers={**headers,"Content-Type":"application/json"}).status_code==200
+    duplicate=client.post("/api/payments/webhook",data=raw,headers={**headers,"Content-Type":"application/json"})
+    assert duplicate.json["duplicate"] is True
+    client.post("/api/auth/logout")
+    client.post("/api/auth/login",json=dict(email="admin@example.test",password="password123"))
+    first_refund=client.post(f"/api/orders/{first.json['id']}/refunds",json=dict(amount="25.00"))
+    second_refund=client.post(f"/api/orders/{first.json['id']}/refunds",json=dict(amount="25.00"))
+    assert first_refund.status_code==201, first_refund.get_json()
+    assert second_refund.status_code==201, second_refund.get_json()
+    assert second_refund.json["refunded_total"]=="50.00"
+    assert client.post(f"/api/orders/{first.json['id']}/refunds",json=dict(amount="999")).status_code==400
+    with store_app.app_context():
+        assert len(get("orders",first.json["id"]).payment.transactions)==1
+
+
+def test_checkout_uses_one_product_read_for_many_items(client,store_app):
+    with store_app.app_context():
+        category=find("categories",sort=("_id",ASCENDING))[0]
+        for index in range(2,7):
+            save_product(dict(name=f"Product {index}",sku=f"P{index}",price="10",stock=5,category_id=category.id))
+    client.post("/api/auth/login",json=dict(email="customer@example.test",password="password123"))
+    for product_id in range(1,7):
+        assert client.post(f"/api/cart/{product_id}/add").status_code==200
+    counter=store_app.extensions["query_counter"]
+    counter.commands.clear()
+    assert client.post("/api/checkout",json={}).status_code==201
+    product_reads=sum(1 for name,command in counter.commands if name=="find" and command.get("find")=="products")
+    assert product_reads==2
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0',port=5010,debug=False)

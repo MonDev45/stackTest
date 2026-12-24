@@ -15,6 +15,7 @@
 <div class="summary-row"><span>Subtotal</span><strong>₹{{ "{:,.2f}".format(subtotal) }}</strong></div>
 <div class="summary-row"><span>Delivery</span><strong>FREE</strong></div>
 <form method="post" action="{{ url_for('checkout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="idempotency_key" value="{{ checkout_key }}">
 <label>Coupon (optional)<input name="coupon" placeholder="WELCOME10"></label>
 <label>Simulated payment<select name="payment"><option value="success">Approve</option><option value="decline">Decline</option></select></label>
 <p class="muted">Discount is calculated at checkout.</p>

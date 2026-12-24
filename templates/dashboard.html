@@ -27,11 +27,19 @@
 <form class="filters" id="categories" method="get">
 <label>Category <select name="category"><option value="">All categories</option>
 {% for c in categories %}<option value="{{ c.id }}" {% if category == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
-<input name="q" value="{{ q }}" placeholder="Search products"><button>Filter</button></form>
+<input name="q" value="{{ q }}" placeholder="Search products">
+<label>Sort <select name="sort"><option value="id" {% if sort == 'id' %}selected{% endif %}>Featured</option>
+<option value="name" {% if sort == 'name' %}selected{% endif %}>Name</option>
+<option value="price" {% if sort == 'price' %}selected{% endif %}>Price</option>
+<option value="stock" {% if sort == 'stock' %}selected{% endif %}>Stock</option></select></label>
+<label>Order <select name="direction"><option value="asc" {% if direction == 'asc' %}selected{% endif %}>Ascending</option>
+<option value="desc" {% if direction == 'desc' %}selected{% endif %}>Descending</option></select></label>
+<button>Filter</button></form>
 <div class="product-grid">
 {% for product in result.items %}
 <div class="product-card" id="product-{{ product.id }}">
-<div class="product-image">{% if product.highlight %}<span class="product-highlight">{{ product.highlight }}</span>{% endif %}{{ product.icon }}</div>
+<div class="product-image">{% if product.highlight %}<span class="product-highlight">{{ product.highlight }}</span>{% endif %}
+{% if product.image_url %}<img src="{{ product.image_url }}" alt="{{ product.name }}">{% else %}{{ product.icon }}{% endif %}</div>
 <h3>{{ product.name }}</h3><p class="stock">{{ '● In stock' if product.stock else 'Out of stock' }}</p>
 <div class="product-pricing"><span class="price">₹{{ "{:,.2f}".format(product.price) }}</span>
 {% if product.old_price and product.old_price > product.price %}<span class="old-price">₹{{ "{:,.2f}".format(product.old_price) }}</span>
@@ -50,7 +58,7 @@
 <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="deals" value="{{ 1 if deals else '' }}">
 <button {% if not product.stock %}disabled{% endif %}>🛒 &nbsp; Add to Cart</button></form>{% endif %}
 </div>{% else %}<p>No products found.</p>{% endfor %}</div>
-<div class="pagination">{% if result.has_prev %}<a href="{{ url_for('dashboard', page=result.prev_num, q=q, category=category, deals=1 if deals else None) }}">← Previous</a>{% endif %}
+<div class="pagination">{% if result.has_prev %}<a href="{{ url_for('dashboard', page=result.prev_num, q=q, category=category, deals=1 if deals else None, sort=sort, direction=direction) }}">← Previous</a>{% endif %}
 <span>Page {{ result.page }} of {{ result.pages or 1 }}</span>
-{% if result.has_next %}<a href="{{ url_for('dashboard', page=result.next_num, q=q, category=category, deals=1 if deals else None) }}">Next →</a>{% endif %}</div>
+{% if result.has_next %}<a href="{{ url_for('dashboard', page=result.next_num, q=q, category=category, deals=1 if deals else None, sort=sort, direction=direction) }}">Next →</a>{% endif %}</div>
 {% endblock %}
