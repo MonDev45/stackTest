@@ -146,10 +146,7 @@ def coupon_by_code(code):
 
 
 def cart_for(user_id):
-    cart=unpack(database().carts.find_one({"user_id":user_id}))
-    if cart and request.method=="GET":
-        return SimpleNamespace(id=cart.id,user_id=user_id,items=[],version=cart.version)
-    return cart
+    return unpack(database().carts.find_one({"user_id":user_id}))
 
 
 def catalog(query="", category=None, page=1, per_page=12, deals=False, sort="id", direction="asc"):
@@ -1059,6 +1056,18 @@ def test_signup_and_login(client):
     assert r.status_code==200 and b"Account created" in r.data
     assert client.post("/",data=dict(email="new@example.test",password="password123")).status_code==302
     assert client.get("/dashboard").status_code==200
+
+
+def test_cart_count_after_decreasing_quantity(client):
+    client.post("/api/auth/login",json=dict(email="customer@example.test",password="password123"))
+    assert client.post("/api/cart/1/add").status_code==200
+    assert client.post("/api/cart/1/add").status_code==200
+    assert client.post("/api/cart/1/decrease").status_code==200
+
+    response=client.get("/cart")
+    assert response.status_code==200
+    assert b'class="cart-badge">1</span>' in response.data
+    assert b"1 item(s) in your cart" in response.data
 
 
 def test_checkout_and_roles(store_app,client):
