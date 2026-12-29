@@ -876,3 +876,62 @@ select { display: block; padding: 11px; margin-top: 6px; border: 1px solid #cbd5
 .navbar .logout-link { background: transparent; color: #f8fafc; padding: 5px; }
 .summary { margin-bottom: 16px; }
 .summary form button, .auth-card form button { margin-top: 12px; }
+
+.order-history-table-wrap {
+    overflow-x: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.order-history-table {
+    width: 100%;
+    min-width: 620px;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.order-history-table th,
+.order-history-table td {
+    padding: 11px 18px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.order-history-table th {
+    background: #f1f5f9;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.order-history-table td {
+    font-size: 14px;
+}
+
+.order-history-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.order-history-table td:first-child {
+    font-weight: 600;
+}
+
+.order-history-table .order-history-empty {
+    padding: 24px;
+    color: #64748b;
+    text-align: center;
+}
+
+.order-history-table .order-view {
+    display: inline-block;
+    padding: 5px 16px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.order-history-table .order-view:hover,
+.order-history-table .order-view:focus-visible {
+    border-color: #2563eb;
+    background: #eff6ff;
+}
